@@ -88,6 +88,29 @@ public struct TocEntry: Identifiable, Equatable {
     public let id: String
     public let level: Int
     public let title: String
+    /// The heading's first line in the file, counted from zero as `data-line`
+    /// counts it: what an editor scrolls to, since it has no anchors.
+    public let line: Int?
+
+    public init(id: String, level: Int, title: String, line: Int? = nil) {
+        self.id = id
+        self.level = level
+        self.title = title
+        self.line = line
+    }
+}
+
+/// A heading of a text the page was asked about rather than the one it shows:
+/// the line it starts on, counted from zero as `data-line` counts it, and its
+/// words as the outline would show them.
+public struct HeadingPlace: Equatable {
+    public let line: Int
+    public let title: String
+
+    public init(line: Int, title: String) {
+        self.line = line
+        self.title = title
+    }
 }
 
 public final class RendererView: NSView {
@@ -204,6 +227,24 @@ public final class RendererView: NSView {
     /// page, at once: coming back from an editor is not a jump to glide.
     public func scrollTo(line: Int) {
         call("window.imark.scrollToLine", line)
+    }
+
+    /// The headings of `markdown`, parsed by this page's own pipeline without
+    /// being shown: an editor's buffer, whose headings may have moved since the
+    /// page last rendered the file. Nil when the page cannot say.
+    public func headings(in markdown: String, _ done: @escaping ([HeadingPlace]?) -> Void) {
+        guard isReady else { return done(nil) }
+        webView.callAsyncJavaScript(
+            "return window.imark.headingsOf(markdown)",
+            arguments: ["markdown": markdown], in: nil, in: .page
+        ) { result in
+            guard case .success(let value) = result, let items = value as? [[String: Any]] else { return done(nil) }
+            done(items.compactMap { item in
+                guard let line = (item["line"] as? NSNumber)?.intValue, let title = item["title"] as? String
+                else { return nil }
+                return HeadingPlace(line: line, title: title)
+            })
+        }
     }
 
     public func markMissingWikiLinks(_ targets: [String]) {
@@ -398,7 +439,7 @@ public final class RendererView: NSView {
                     guard let id = item["id"] as? String,
                           let level = item["level"] as? Int,
                           let title = item["title"] as? String else { return nil }
-                    return TocEntry(id: id, level: level, title: title)
+                    return TocEntry(id: id, level: level, title: title, line: item["line"] as? Int)
                 }
                 owner.onMessage?(.toc(items))
 

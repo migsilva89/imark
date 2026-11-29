@@ -62,6 +62,7 @@ enum EditorTest {
 
         countingLines()
         modifiedLines()
+        theOutlineFindsItsHeadingsInTheBuffer()
         try theEditorFollowsTheFile()
         try aSaveWillNotLandOnSomebodyElsesWork()
         try typingIsUndoneByTyping()
@@ -71,6 +72,88 @@ enum EditorTest {
         try?FileManager.default.removeItem(at: folder)
         print(failures == 0 ? "\nall good" : "\n\(failures) failing")
         exit(failures == 0 ? 0 : 1)
+    }
+
+    // MARK: - The outline against a buffer
+
+    static func entry(_ id: String, _ title: String, _ line: Int) -> TocEntry {
+        TocEntry(id: id, level: 2, title: title, line: line)
+    }
+
+    static func places(_ list: [(Int, String)]) -> [HeadingPlace] {
+        list.map { HeadingPlace(line: $0.0, title: $0.1) }
+    }
+
+    /// The outline is the file as last rendered; the buffer has moved on. Each
+    /// entry has to find its own heading again, by title and by order, and
+    /// never a longer title that happens to contain it.
+    static func theOutlineFindsItsHeadingsInTheBuffer() {
+        print("▸ the outline finds its headings in an unsaved buffer")
+        let outline = [
+            entry("intro", "Intro", 0),
+            entry("usage", "Usage", 10),
+            entry("advanced-usage", "Advanced Usage", 20),
+            entry("examples", "Examples", 30),
+            entry("examples-1", "Examples", 40),
+        ]
+
+        // Ten lines typed at the top: everything moves down by ten.
+        var map = OutlineMap(outline: outline, buffer: places([
+            (0, "Intro"), (20, "Usage"), (30, "Advanced Usage"), (40, "Examples"), (50, "Examples"),
+        ]))
+        check("a moved heading is found where it went", map.line(of: outline[1]) == 20, "\(map.line(of: outline[1]) ?? -1)")
+        check("the first of two repeats is the first", map.line(of: outline[3]) == 40)
+        check("the second of two repeats is the second", map.line(of: outline[4]) == 50)
+        check("the editor's top line lights the heading above it", map.activeID(atOrAbove: 25) == "usage")
+        check("and a repeat by its own position", map.activeID(atOrAbove: 55) == "examples-1")
+        check("above every heading, nothing", map.activeID(atOrAbove: -1) == nil)
+
+        // A near match nearer the file's line than the heading itself: the
+        // longer title must not win.
+        map = OutlineMap(outline: [entry("usage", "Usage", 10)], buffer: places([
+            (12, "Advanced Usage"), (20, "Usage"),
+        ]))
+        check("a title is never matched to a longer one containing it",
+              map.line(of: entry("usage", "Usage", 10)) == 20, "\(map.line(of: entry("usage", "Usage", 10)) ?? -1)")
+        check("and a new heading is not one the outline knows", map.activeID(atOrAbove: 15) == nil)
+
+        // A new repeat typed above the old ones: they are still themselves.
+        map = OutlineMap(outline: outline, buffer: places([
+            (0, "Intro"), (4, "Examples"), (14, "Usage"), (24, "Advanced Usage"), (34, "Examples"), (44, "Examples"),
+        ]))
+        check("a repeat added above keeps the old ones in order",
+              map.line(of: outline[3]) == 34 && map.line(of: outline[4]) == 44,
+              "\(map.line(of: outline[3]) ?? -1), \(map.line(of: outline[4]) ?? -1)")
+        check("the added one lights the heading the outline has above it", map.activeID(atOrAbove: 6) == "intro")
+
+        // A heading renamed in place.
+        map = OutlineMap(outline: outline, buffer: places([
+            (0, "Intro"), (8, "How to use it"), (18, "Advanced Usage"), (28, "Examples"), (38, "Examples"),
+        ]))
+        check("a heading renamed in place is found under its new name", map.line(of: outline[1]) == 8)
+        check("and lights the outline's entry", map.activeID(atOrAbove: 9) == "usage")
+
+        // A heading removed: the rest are still found, and the gone one lands
+        // as far below its matched neighbour as it was in the file.
+        map = OutlineMap(outline: outline, buffer: places([
+            (0, "Intro"), (12, "Usage"), (25, "Examples"), (35, "Examples"),
+        ]))
+        check("with one heading removed, the repeats after it are found",
+              map.line(of: outline[3]) == 25 && map.line(of: outline[4]) == 35)
+        check("the removed one lands as far from its neighbour as it was",
+              map.line(of: outline[2]) == 22, "\(map.line(of: outline[2]) ?? -1)")
+
+        // A section moved, cut and pasted below another.
+        map = OutlineMap(outline: outline, buffer: places([
+            (0, "Intro"), (10, "Advanced Usage"), (20, "Usage"), (30, "Examples"), (40, "Examples"),
+        ]))
+        check("a section moved below another is found",
+              map.line(of: outline[1]) == 20 && map.line(of: outline[2]) == 10,
+              "\(map.line(of: outline[1]) ?? -1), \(map.line(of: outline[2]) ?? -1)")
+
+        // Case and spacing are not a rename.
+        map = OutlineMap(outline: [entry("api", "The API", 3)], buffer: places([(5, "The  api")]))
+        check("case and spacing still match", map.line(of: entry("api", "The API", 3)) == 5)
     }
 
     // MARK: - The gutter's numbers

@@ -128,6 +128,11 @@ function setFrontMatter(shown) {
 
 /* ------------------------------------------------------------------- toc */
 
+function lineOf(heading) {
+  const line = Number.parseInt(heading.dataset.line ?? '', 10)
+  return Number.isFinite(line) ? line : null
+}
+
 function buildToc(root) {
   const headings = [...root.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter((h) => h.id)
   bridge({
@@ -136,6 +141,8 @@ function buildToc(root) {
       id: h.id,
       level: Number(h.tagName.slice(1)),
       title: h.textContent.trim(),
+      // The file's line, for the editors, which have no anchors to scroll to.
+      line: lineOf(h),
     })),
   })
   return headings
@@ -1299,6 +1306,19 @@ function keepingPlace(change) {
 window.imark = {
   render,
   scrollToAnchor,
+  /// The headings of a text this page is not showing — the editor's buffer,
+  /// with unsaved changes in it — parsed as `render` would parse it: each
+  /// heading's first line in that text, from zero, and its words as the
+  /// outline shows them. Nothing is drawn and the page's own state is kept.
+  headingsOf(markdown) {
+    const parser = new DOMParser()
+    const prepare = (body, offset) => extractComments(body, offset).body
+    return pipeline.headings(markdown ?? '', { prepare }).map(({ line, html }) => ({
+      line,
+      // An inert document: nothing in it loads, unlike HTML put into this one.
+      title: parser.parseFromString(html, 'text/html').body.textContent.trim(),
+    }))
+  },
   /// Back and Forward inside one document. The place is where the reader was,
   /// not a heading, and going there is not a jump of its own.
   scrollToOffset(y) {

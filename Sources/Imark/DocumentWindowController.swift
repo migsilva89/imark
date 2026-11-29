@@ -163,7 +163,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             self?.content.renderer.revealNote(index)
         }
 
-        sidebar.onSelectHeading = { [weak self] id in self?.content.renderer.scrollTo(anchor: id) }
+        sidebar.onSelectHeading = { [weak self] entry in self?.selectHeading(entry) }
+        // The page says which heading is current as it scrolls; while editing
+        // the page is hidden, and the editor's top line says it instead.
+        content.onEditorScroll = { [weak self] in self?.followEditor() }
         sidebar.onSelectFile = { [weak self] url in self?.show(url, pushingHistory: true) }
         sidebar.onOpenFileInTab = { [weak self] url in
             guard let window = self?.window else { return }
@@ -312,14 +315,38 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         sidebar.update(files: markdown, current: url, recents: Array(recents))
     }
 
+    /// The heading the outline has lit.
+    var activeHeadingID: String? { sidebar.activeID }
+
+    /// An outline click. While editing, the page is hidden and its anchors go
+    /// nowhere: the heading's line goes to whichever editor is on screen.
+    func selectHeading(_ entry: TocEntry) {
+        if content.isEditing {
+            content.revealInEditor(entry)
+            sidebar.setActive(entry.id)
+        } else {
+            content.renderer.scrollTo(anchor: entry.id)
+        }
+    }
+
+    private func followEditor() {
+        if let id = content.activeHeading() { sidebar.setActive(id) }
+    }
+
     // MARK: - Messages
 
     private func handle(_ message: RendererMessage) {
         switch message {
         case .toc(let entries):
+            // Kept by the content pane too, for following the editor.
+            content.outline = entries
             sidebar.update(toc: entries)
+            if content.isEditing { followEditor() }
 
         case .active(let id):
+            // The hidden page, rendered again when the file changes under an
+            // editor with nothing unsaved, is not where the reader is.
+            guard !content.isEditing else { break }
             sidebar.setActive(id)
 
         case .meta(let words, let minutes):

@@ -37,6 +37,9 @@ final class ContentViewController: NSViewController {
     /// Wired once by the window, for both editors — including the one that does
     /// not exist yet.
     var onEditorEdit: (() -> Void)?
+    /// The outline should look again at where the editor is: the editor on
+    /// screen may have scrolled, or its headings have been found again.
+    var onEditorScroll: (() -> Void)?
     var onEditorSave: (() -> Void)?
 
     var onMessage: ((RendererMessage) -> Void)?
@@ -75,7 +78,8 @@ final class ContentViewController: NSViewController {
         self.status = status
 
         sourceEditor.isHidden = true
-        sourceEditor.onEdit = { [weak self] in self?.onEditorEdit?() }
+        sourceEditor.onEdit = { [weak self] in self?.bufferChanged(); self?.onEditorEdit?() }
+        sourceEditor.onScroll = { [weak self] in self?.reportEditorScroll(from: self?.sourceEditor) }
         sourceEditor.onSave = { [weak self] in self?.onEditorSave?() }
 
         header.material = .headerView
@@ -155,6 +159,129 @@ final class ContentViewController: NSViewController {
         if on { editor.focus() } else { renderer.focus() }
     }
 
+    // MARK: - The outline, while editing
+
+    /// The outline as the page last reported it. The window sets it.
+    var outline: [TocEntry] = [] {
+        didSet { if outline != oldValue { outlineMap = nil } }
+    }
+
+    /// The headings of the editor's buffer, as the page's own parser reads
+    /// them: the outline's lines come from the file as last rendered, and with
+    /// unsaved changes its headings may be somewhere else. Asked for again a
+    /// moment after an edit, never on a scroll. Nil when the page could not say.
+    private var bufferHeadings: [HeadingPlace]? {
+        didSet { outlineMap = nil }
+    }
+    /// Counts the changes to the buffer, so an answer knows which text it was for.
+    private var bufferVersion = 0
+    /// The version `bufferHeadings` was found in.
+    private var headingsVersion = -1
+    private var headingsAreCurrent: Bool { headingsVersion == bufferVersion }
+    /// One question at a time: a document of megabytes takes the page seconds
+    /// to parse, and typing would otherwise queue a parse per pause.
+    private var headingsInFlight = false
+    private var headingsWork: DispatchWorkItem?
+    /// The outline matched against `bufferHeadings`, kept until either changes.
+    private var outlineMap: OutlineMap?
+    /// A click that arrived while the headings were being found again.
+    private var pendingReveal: TocEntry?
+
+    /// Long enough to let a burst of typing pass, short enough that the outline
+    /// has caught up by the time anybody looks at it.
+    static let headingsDelay: TimeInterval = 0.25
+
+    /// Only the editor on screen speaks for the window: the hidden one keeps
+    /// its own place, and a scroll there is not the reader moving.
+    private func reportEditorScroll(from source: DocumentEditor?) {
+        guard isEditing, let source, source === editor else { return }
+        onEditorScroll?()
+    }
+
+    /// The buffer is not what its headings were found in any more.
+    private func bufferChanged(now: Bool = false) {
+        bufferVersion += 1
+        scheduleHeadings(after: now ? 0 : Self.headingsDelay)
+    }
+
+    private func scheduleHeadings(after delay: TimeInterval) {
+        headingsWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.findHeadings() }
+        headingsWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    private func findHeadings() {
+        headingsWork?.cancel()
+        headingsWork = nil
+        guard !headingsInFlight, !headingsAreCurrent else { return }
+        headingsInFlight = true
+        let version = bufferVersion
+        renderer.headings(in: editor.text) { [weak self] found in
+            guard let self else { return }
+            self.headingsInFlight = false
+            // Even an answer for an older text is nearer than the file's lines.
+            self.bufferHeadings = found
+            self.headingsVersion = version
+            if !self.headingsAreCurrent {
+                // Typed into while the page was parsing: again, after a pause,
+                // or at once for a click that is waiting.
+                self.scheduleHeadings(after: self.pendingReveal == nil ? Self.headingsDelay : 0)
+            } else if let entry = self.pendingReveal {
+                self.pendingReveal = nil
+                self.reveal(entry)
+            }
+            self.reportEditorScroll(from: self.editor)
+        }
+    }
+
+    private var matchedOutline: OutlineMap? {
+        if let outlineMap { return outlineMap }
+        guard let bufferHeadings else { return nil }
+        let built = OutlineMap(outline: outline, buffer: bufferHeadings)
+        outlineMap = built
+        return built
+    }
+
+    /// An outline click while editing: the editors have no anchors, so the
+    /// heading's line goes to the top, with the caret on it. Where the buffer's
+    /// headings are not known for the buffer as it is, they are found first and
+    /// the click is carried out then — a moment later, and on the right line.
+    func revealInEditor(_ entry: TocEntry) {
+        guard headingsAreCurrent else {
+            pendingReveal = entry
+            return findHeadings()
+        }
+        reveal(entry)
+    }
+
+    private func reveal(_ entry: TocEntry) {
+        guard isEditing else { return }
+        let found = matchedOutline.map { $0.line(of: entry) } ?? entry.line
+        guard let line = found else { return }
+        editor.scrollTo(line: line, caret: line)
+        editor.focus()
+    }
+
+    /// The outline entry for the line at the top of the editor: the last
+    /// heading at or above it, or the first heading above them all. Read from
+    /// the buffer's headings once they are known, the file's lines until then.
+    func activeHeading() -> String? {
+        let entries = outline
+        guard let first = entries.first else { return nil }
+        // A heading on the line under the top one counts as reached. A jump in
+        // the preview hands the editor the blank line above the heading, and
+        // reading lights a heading a little before it reaches the top as well.
+        let top = editor.topLine + 1
+        if let matched = matchedOutline { return matched.activeID(atOrAbove: top) ?? first.id }
+        var active = first.id
+        for entry in entries {
+            guard let line = entry.line, line <= top else { break }
+            active = entry.id
+        }
+        return active
+    }
+
     // MARK: - Which editor
 
     /// Editing starts: the style comes from the setting, and the file goes into
@@ -184,6 +311,7 @@ final class ContentViewController: NSViewController {
             return editor.scrollTo(line: kept.top, caret: kept.caret)
         }
         editor.reload(text)
+        bufferChanged(now: true)
     }
 
     /// ⇧⌘E. The buffer moves across as it is, unsaved changes and all, and stays
@@ -230,6 +358,7 @@ final class ContentViewController: NSViewController {
     }
 
     private func place(_ text: String, saved: String) {
+        defer { bufferChanged(now: true) }
         let refusal = prefersLive && LiveEditorView.isAvailable ? liveRefusal(text) : nil
         let live = prefersLive && LiveEditorView.isAvailable && refusal == nil
         if let refusal { note(refusal) }
@@ -264,7 +393,8 @@ final class ContentViewController: NSViewController {
         // editor: added on top, it would cover the find bar it is searched from.
         view.addSubview(live, positioned: .below, relativeTo: header)
         pin(live)
-        live.onEdit = { [weak self] in self?.onEditorEdit?() }
+        live.onEdit = { [weak self] in self?.bufferChanged(); self?.onEditorEdit?() }
+        live.onScroll = { [weak self, weak live] in self?.reportEditorScroll(from: live) }
         live.onSave = { [weak self] in self?.onEditorSave?() }
         live.onShowFind = { [weak self] in self?.showFind() }
         live.onFind = { [weak self] count, index in self?.updateCounter(count: count, index: index) }
