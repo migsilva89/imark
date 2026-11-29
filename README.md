@@ -383,3 +383,16 @@ inside the app: **Imark › About Imark** shows it.
 
 Imark itself is [MIT](LICENSE) — use it, change it, redistribute it, just keep
 the copyright notice.
+
+### Interface languages
+
+Imark's menus, settings and page controls follow the preferred language in
+macOS, and fall back to English for anything not yet translated. To pick a
+language for Imark alone: System Settings → General → Language & Region →
+Applications, add Imark, choose the language, then quit and reopen Imark.
+Dates follow the Mac’s region. Documents, comment text, file names and agent
+command formats stay as written.
+
+Each language is one file, `Support/Localizations/<code>.json`, mapping the
+English text to its translation. See [Translations](CONTRIBUTING.md#translations)
+for adding or updating one.

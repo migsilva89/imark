@@ -85,6 +85,10 @@ if [ "${1:-}" != "--force" ]; then
 	node Support/test-live-decorations.mjs >/dev/null 2>&1 || die "the Live Preview styling tests failed"
 	node Support/test-live-blocks.mjs >/dev/null 2>&1 || die "the Live Preview block tests failed"
 	node Support/test-live-gutter.mjs >/dev/null 2>&1 || die "the Live Preview gutter tests failed"
+	node Support/test-localize.mjs >/dev/null 2>&1 || die "the translation file tests failed"
+	# Only a broken translation file stops a release; one that is merely
+	# behind leaves those strings in English.
+	node Support/localize.mjs check >/dev/null 2>&1 || die "a translation file is broken — run node Support/localize.mjs check"
 	Support/test-tap.sh >/dev/null 2>&1 || die "the Homebrew cask tests failed"
 	swift build >/dev/null 2>&1
 	TEST_BIN="$(swift build --show-bin-path)"
@@ -180,6 +184,10 @@ if [ "${1:-}" != "--force" ]; then
 		|| die "the command line tests failed"
 	IMARK_APP="$APP" Support/test-update.sh >/dev/null 2>&1 \
 		|| die "the update bundle tests failed"
+	node Support/localize.mjs check --app "$APP" >/dev/null 2>&1 \
+		|| die "the app does not carry its translations"
+	swift Support/test-localization.swift "$APP" >/dev/null 2>&1 \
+		|| die "the interface language tests failed"
 	echo "setup ok"
 fi
 

@@ -132,20 +132,20 @@ private final class StarCard: NSVisualEffectView {
         let icon = NSImageView(image: NSApp.applicationIconImage)
         icon.imageScaling = .scaleProportionallyUpOrDown
 
-        let title = NSTextField(labelWithString: "Enjoying Imark?")
+        let title = NSTextField(labelWithString: NSLocalizedString("Enjoying Imark?", comment: ""))
         title.font = .systemFont(ofSize: 13, weight: .semibold)
 
         let body = NSTextField(wrappingLabelWithString:
-            "A star on GitHub helps more people find Imark.")
+            NSLocalizedString("A star on GitHub helps more people find Imark.", comment: ""))
         body.font = .systemFont(ofSize: 12)
         body.textColor = .secondaryLabelColor
 
-        let later = NSButton(title: "Not now", target: self, action: #selector(notNow))
+        let later = NSButton(title: NSLocalizedString("Not now", comment: ""), target: self, action: #selector(notNow))
         later.bezelStyle = .rounded
         later.isBordered = false
         later.contentTintColor = .secondaryLabelColor
 
-        let star = NSButton(title: "Star on GitHub", target: self, action: #selector(starIt))
+        let star = NSButton(title: NSLocalizedString("Star on GitHub", comment: ""), target: self, action: #selector(starIt))
         star.bezelStyle = .rounded
         star.image = NSImage(systemSymbolName: "star.fill", accessibilityDescription: nil)
         star.imagePosition = .imageLeading

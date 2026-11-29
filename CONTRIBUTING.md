@@ -43,6 +43,7 @@ node Support/test-math.mjs
 node Support/test-live-decorations.mjs
 node Support/test-live-blocks.mjs
 node Support/test-live-gutter.mjs
+node Support/test-localize.mjs
 swift Support/test-plus.swift
 swift Support/test-text-size.swift
 swift Support/test-pieces.swift
@@ -152,6 +153,54 @@ The one step no suite reaches is the press itself: a synthetic click needs
 accessibility permission a terminal does not have. Approve, Send Back, and
 closing the window without deciding have to be tried by hand, in a build, on a
 real review, before a release goes out.
+
+## Translations
+
+English is the source and needs no file. Every other language is one file,
+`Support/Localizations/<code>.json` (`zh-Hans.json`, `fr.json`, `pt-BR.json`),
+mapping the English text, exactly as the code writes it, to its translation:
+
+```json
+{
+  "Copy": "Copier",
+  "{count} comments": "{count} commentaires",
+  "%@ of %@": "%@ sur %@"
+}
+```
+
+The build turns each file into an `.lproj` for the app and Quick Look, and the
+pages get the same table from the app, so a language needs nothing else. Keep
+the `%@` and `{name}` placeholders as they are; they are the one thing a
+translation can get wrong that fails the build.
+
+A translation never holds a change back. A new English string ships in English
+until someone translates it, and nothing fails because a file is behind. To see
+where a language stands:
+
+```bash
+node Support/localize.mjs check --verbose
+```
+
+It lists what each language is missing, keys nobody uses any more, and literals
+that look like interface text but are not wrapped. In Swift, wrap interface text
+in `NSLocalizedString("…", comment: "")`; on the page, in `t('…')`, with the
+whole phrase as one literal so the check can find it. Use placeholders for
+variable text and leave script-facing output in English. Dates follow the Mac’s
+region independently of the interface language.
+
+To run the localization tests against a built app:
+
+```bash
+node Support/test-localize.mjs
+./build.sh --debug --no-install
+swift Support/test-localization.swift
+```
+
+The WebKit test stages a partial translation in temporary bundles. Test fixtures
+live in `Support/fixtures/localization` and are outside the production input.
+
+Translations are kept up by the people who use them. Changes to one are welcome
+as their own pull request.
 
 ## What this is not
 
