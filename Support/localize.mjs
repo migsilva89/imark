@@ -31,7 +31,15 @@ const CODE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/
 // printf conversions as Foundation reads them, positional or not, and the
 // page's {name} slots.
 const PRINTF = /%(?:\d+\$)?[-+#0]*\d*(?:\.\d+)?(?:hh|h|ll|l|q|z|t|j|L)?[@dDiuUxXoOfFeEgGcCsSpaA%]/g
-const printf = (text) => (text.match(PRINTF) ?? []).filter((p) => p !== '%%').map((p) => p.replace(/^%\d+\$/, '%')).sort()
+// Each argument by the position it reads, so a translation may reorder them
+// with %1$@ / %2$@ but not swap a %@ for a %d, or move one without numbering it.
+const printf = (text) => {
+  let next = 0
+  return (text.match(PRINTF) ?? []).filter((p) => p !== '%%').map((p) => {
+    const position = p.match(/^%(\d+)\$/)
+    return `${position ? Number(position[1]) : ++next}:${p.replace(/^%\d+\$/, '%')}`
+  }).sort()
+}
 const slots = (text) => [...new Set(text.match(/\{\w+\}/g) ?? [])].sort()
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i])
 
@@ -145,7 +153,18 @@ function check(args) {
 
   if (appAt >= 0) {
     const app = args[appAt + 1]
+    if (!app || app.startsWith('--')) fail(['usage: localize.mjs check --app <Imark.app>'])
+    const expected = ['en', ...found.map((l) => l.code)].sort()
     for (const bundle of [app, join(app, 'Contents/PlugIns/ImarkQuickLook.appex')]) {
+      // Exactly these languages, and nothing staged for a test riding along.
+      let lproj = []
+      try { lproj = readdirSync(join(bundle, 'Contents/Resources')).filter((f) => f.endsWith('.lproj')).map((f) => basename(f, '.lproj')).sort() } catch { /* reported below */ }
+      if (JSON.stringify(lproj) !== JSON.stringify(expected))
+        problems.push(`${relative(ROOT, bundle) || bundle}: carries ${lproj.join(', ') || 'no'} .lproj, expected ${expected.join(', ')}`)
+      let listed = null
+      try { listed = JSON.parse(execFileSync('plutil', ['-extract', 'CFBundleLocalizations', 'json', '-o', '-', join(bundle, 'Contents/Info.plist')], { encoding: 'utf8' })) } catch { /* reported below */ }
+      if (!Array.isArray(listed) || JSON.stringify([...listed].sort()) !== JSON.stringify(expected))
+        problems.push(`${relative(ROOT, bundle) || bundle}: CFBundleLocalizations is ${JSON.stringify(listed)}, expected ${JSON.stringify(expected)}`)
       for (const { code, table } of [{ code: 'en', table: {} }, ...found]) {
         const actual = packaged(bundle, code)
         if (!actual || JSON.stringify(Object.entries(actual).sort()) !== JSON.stringify(Object.entries(table).sort()))

@@ -42,9 +42,17 @@ try {
   const partial = run(good, 'check')
   check('missingTranslationsAreReportedNotFailed', partial.status === 0 && /fr: \d+\/\d+ translated/.test(partial.stdout) && /show in English/.test(partial.stdout))
 
+  // Numbered arguments may move; a typed one may not change, numbered or not.
+  const reordered = join(work, 'reordered')
+  mkdirSync(reordered)
+  writeFileSync(join(reordered, 'fr.json'), JSON.stringify({ '%@ of %@': '%2$@ sur %1$@', '%@ words · %d': '%1$@ mots · %2$d' }))
+  check('numberedArgumentsMayBeReordered', run(reordered, 'check').status === 0)
+
   // Broken files, one problem each.
   const cases = {
     wrongPrintf: { 'fr.json': { '%@ of %@': '%@ sur' } },
+    swappedTypes: { 'fr.json': { '%@ words · %d': '%d mots · %@' } },
+    wrongPosition: { 'fr.json': { '%@ words · %d': '%2$@ mots · %1$d' } },
     wrongSlot: { 'fr.json': { '{count} comments': '{n} commentaires' } },
     emptyValue: { 'fr.json': { File: ' ' } },
     notJSON: { 'fr.json': '{ File: ' },
@@ -58,6 +66,24 @@ try {
     const result = run(dir, 'check')
     check(`fails on ${name}`, result.status !== 0 && /error:/.test(result.stderr))
   }
+
+  // A packaged app carries exactly the shipped languages, in both bundles: a
+  // test fixture staged into either one is refused.
+  const none = join(work, 'none')
+  mkdirSync(none)
+  const app = join(work, 'Imark.app')
+  const appex = join(app, 'Contents/PlugIns/ImarkQuickLook.appex')
+  for (const [bundle, source] of [[app, 'Support/Imark-Info.plist'], [appex, 'Support/QuickLook-Info.plist']]) {
+    mkdirSync(join(bundle, 'Contents/Resources'), { recursive: true })
+    copyFileSync(join(ROOT, source), join(bundle, 'Contents/Info.plist'))
+    run(none, 'build', join(bundle, 'Contents/Resources'), join(bundle, 'Contents/Info.plist'))
+  }
+  check('anEnglishOnlyAppPasses', run(none, 'check', '--app', app).status === 0)
+  const fixtures = join(ROOT, 'Support/fixtures/localization')
+  run(fixtures, 'build', join(appex, 'Contents/Resources'), join(appex, 'Contents/Info.plist'))
+  const leaked = run(none, 'check', '--app', app)
+  check('aFixtureInQuickLookIsRefused', leaked.status !== 0 && /ImarkQuickLook\.appex.*en, fr/.test(leaked.stderr))
+  check('appNeedsAPath', run(none, 'check', '--app').status !== 0)
 
   // The real files: well formed, whatever they cover.
   check('theShippedFilesAreWellFormed', run(join(ROOT, 'Support/Localizations'), 'check').status === 0)

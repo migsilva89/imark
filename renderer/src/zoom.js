@@ -79,7 +79,7 @@ function build() {
   readout.classList.add('diagram-viewer-readout')
   button('+', t('Zoom in'), () => zoomBy(1.25))
   button(t('Fit'), t('Fit to window'), fit)
-  button('Done', 'Close', close)
+  button(t('Done'), t('Close'), close)
 
   viewer.append(stage, controls)
   document.body.appendChild(viewer)

@@ -171,7 +171,15 @@ mapping the English text, exactly as the code writes it, to its translation:
 The build turns each file into an `.lproj` for the app and Quick Look, and the
 pages get the same table from the app, so a language needs nothing else. Keep
 the `%@` and `{name}` placeholders as they are; they are the one thing a
-translation can get wrong that fails the build.
+translation can get wrong that fails the build. To put two `%@` in another
+order, number them (`%2$@ … %1$@`). The check can tell a moved `%d` from a
+`%@`, but not two `%@` swapped without numbers.
+
+Plurals are limited. A count has two keys at most, a singular and a plural
+(`"1 comment"` and `"{count} comments"`, or `"%@ comments"`), chosen by the
+English rule: one is singular, anything else is plural. A language that treats
+0 as singular, or has more than one plural form, cannot say that yet. Translate
+the plural key in its most general form.
 
 A translation never holds a change back. A new English string ships in English
 until someone translates it, and nothing fails because a file is behind. To see
@@ -193,11 +201,19 @@ To run the localization tests against a built app:
 ```bash
 node Support/test-localize.mjs
 ./build.sh --debug --no-install
+swift build
+node Support/localize.mjs check --app dist/Imark.app
 swift Support/test-localization.swift
 ```
 
-The WebKit test stages a partial translation in temporary bundles. Test fixtures
-live in `Support/fixtures/localization` and are outside the production input.
+The last one copies the built app into a temporary folder under a test bundle
+identifier, adds the partial French in `Support/fixtures/localization`, and
+compiles `Support/test-localization-host.swift` into the copy and into its Quick
+Look extension. It starts each one with `-AppleLanguages` and `-AppleLocale`, so
+macOS picks the language and the region, and the app's own code carries both to
+the reader, Quick Look and the Live editor. The fixture never reaches the built
+app, and `check --app` fails if either bundle carries a language that is not in
+`Support/Localizations`.
 
 Translations are kept up by the people who use them. Changes to one are welcome
 as their own pull request.

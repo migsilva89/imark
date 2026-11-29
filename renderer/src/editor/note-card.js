@@ -9,7 +9,6 @@
 // shows the raw source until the caret leaves it.
 
 import { t } from '../i18n.js'
-import { formatDate } from '../shared/dates.js'
 import { BlockWidget, frontMatterEnd, registerBlock, revealBlock } from './blocks.js'
 import { notesIn } from './notes.js'
 
@@ -53,7 +52,7 @@ class NoteWidget extends BlockWidget {
     card.title = text ? `${text}\n\n${t('Double-click to show the source')}` : t('Double-click to show the source')
     card.append(balloon(), span('cm-live-note-label', t('Note')))
     if (by) card.append(span('cm-live-note-by', by))
-    if (resolved) card.append(span('cm-live-note-resolved-on', t('resolved {date}', { date: formatDate(resolved) })))
+    if (resolved) card.append(span('cm-live-note-resolved-on', t('resolved {date}', { date: resolved })))
     const first = text.split('\n')[0]
     if (first) card.append(span('cm-live-note-text', first))
     return card
