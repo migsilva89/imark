@@ -8,6 +8,7 @@
 // shared by everything that imports it, which is the point: a diagram drawn
 // for one view is not drawn again for the next.
 
+import { t } from '../i18n.js'
 import mermaid from 'mermaid'
 
 import { escapeHtml } from './markdown.js'
@@ -147,7 +148,7 @@ async function drawEach({ themeVariables, undrawn }, token) {
     } catch (error) {
       if (token !== drawing) return
       block.classList.add('is-error')
-      block.innerHTML = `<div class="diagram-error"><strong>${'Invalid diagram'}</strong><pre>${escapeHtml(
+      block.innerHTML = `<div class="diagram-error"><strong>${escapeHtml(t('Invalid diagram'))}</strong><pre>${escapeHtml(
         error?.message ?? error,
       )}</pre></div>`
       // Shown as well, or every change in Settings parsed it again and put in a

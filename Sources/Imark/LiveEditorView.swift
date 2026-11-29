@@ -275,6 +275,9 @@ final class LiveEditorView: NSView, DocumentEditor {
             "theme": theme,
             "textScale": textScale,
             "width": width,
+            "language": InterfaceLanguage.code,
+            "strings": InterfaceLanguage.strings,
+            "dateLocale": InterfaceLanguage.dateLocale,
             "path": documentPath,
             "frontMatter": frontMatter,
             "keepLine": keepingPlace,
@@ -420,7 +423,7 @@ extension LiveEditorView: WKNavigationDelegate {
         history = (false, false)
         queued.removeAll()
         webView.load(URLRequest(url: Self.page))
-        onNotice?("The editor restarted · your text is still here")
+        onNotice?(NSLocalizedString("The editor restarted · your text is still here", comment: ""))
         onEdit?()
     }
 }

@@ -8,6 +8,7 @@
 // arrowing through a document does not keep opening its notes; a double-click
 // shows the raw source until the caret leaves it.
 
+import { t } from '../i18n.js'
 import { BlockWidget, frontMatterEnd, registerBlock, revealBlock } from './blocks.js'
 import { notesIn } from './notes.js'
 
@@ -48,10 +49,10 @@ class NoteWidget extends BlockWidget {
     if (resolved) card.classList.add('cm-live-note-resolved')
     // Everything below comes out of somebody's file: text, never markup. The
     // whole note on hover, and how to get at its source, which the card hides.
-    card.title = text ? `${text}\n\n${'Double-click to show the source'}` : 'Double-click to show the source'
-    card.append(balloon(), span('cm-live-note-label', 'Note'))
+    card.title = text ? `${text}\n\n${t('Double-click to show the source')}` : t('Double-click to show the source')
+    card.append(balloon(), span('cm-live-note-label', t('Note')))
     if (by) card.append(span('cm-live-note-by', by))
-    if (resolved) card.append(span('cm-live-note-resolved-on', `resolved ${resolved}`))
+    if (resolved) card.append(span('cm-live-note-resolved-on', t('resolved {date}', { date: resolved })))
     const first = text.split('\n')[0]
     if (first) card.append(span('cm-live-note-text', first))
     return card

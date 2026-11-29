@@ -383,3 +383,15 @@ inside the app: **Imark › About Imark** shows it.
 
 Imark itself is [MIT](LICENSE) — use it, change it, redistribute it, just keep
 the copyright notice.
+
+### Interface languages
+
+Imark ships in English only for now. The app and its Quick Look preview can
+carry translations, but none are included yet. Dates on notes follow the Mac’s
+region, whatever the interface language. Documents, comment text, file names
+and agent command formats always stay as written.
+
+Once a language is added, Imark follows the preferred language in macOS and
+falls back to English for anything not yet translated. A language is one file,
+`Support/Localizations/<code>.json`, mapping the English text to its
+translation. See [Translations](CONTRIBUTING.md#translations) for adding one.

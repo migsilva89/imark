@@ -12,6 +12,7 @@
 // (`![a][b]`) depends on a definition somewhere else in the file, and stays
 // source.
 
+import { t } from '../i18n.js'
 import MarkdownIt from 'markdown-it'
 import { BlockWidget, registerBlock } from './blocks.js'
 import { resolveHref } from './doc-path.js'
@@ -45,8 +46,8 @@ class ImageWidget extends BlockWidget {
     const fallback = () => {
       const span = document.createElement('span')
       span.className = 'cm-live-image-blocked'
-      span.textContent = alt || 'Image'
-      if (!loads(src)) span.title = 'Remote images are not loaded'
+      span.textContent = alt || t('Image')
+      if (!loads(src)) span.title = t('Remote images are not loaded')
       return span
     }
     if (!loads(src)) {
