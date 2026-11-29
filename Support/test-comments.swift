@@ -175,6 +175,25 @@ enum CommentsTest {
         check("nth written when it is needed", text.contains("nth=\"2\""))
         check("--> neutralised so the block cannot close early", text.contains("--&gt;"))
         check("only one closing marker", text.components(separatedBy: "-->").count == 2)
+
+        // Quoting text that holds `-->` (e.g. a Mermaid arrow), `\r\n`, or
+        // Unicode line separators must not close or split the opening line.
+        let arrow = fixture("A --> B\n")
+        _ = try Comments.insert(
+            quote: "A --> B\r\nC --&gt; D\u{0085}E\u{2028}F\u{2029}G", body: "Fix this arrow.",
+            after: 1, occurrence: 1, by: "a --> b\rc", on: date, into: arrow, expecting: nil
+        )
+        let arrowLines = read(arrow)
+        let arrowBlock = arrowLines[2...4].joined(separator: "\n")
+        check("--> neutralised in quote attribute",
+              arrowLines[2].contains("quote=\"A --&gt; B C --&amp;gt; D E F G\""), arrowLines[2])
+        check("--> neutralised in author attribute",
+              arrowLines[2].contains("by=\"a --&gt; b c\""), arrowLines[2])
+        check("opening line carries no bare carriage return or Unicode line break",
+              !arrowLines[2].unicodeScalars.contains { $0 == "\r" || $0 == "\u{0085}" || $0 == "\u{2028}" || $0 == "\u{2029}" })
+        check("opening line carries no closing marker", !arrowLines[2].contains("-->"), arrowLines[2])
+        check("only one closing marker in comment block when attributes hold -->",
+              arrowBlock.components(separatedBy: "-->").count == 2, arrowBlock)
     }
 
     // MARK: - Somebody else got there first
