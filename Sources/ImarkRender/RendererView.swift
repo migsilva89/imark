@@ -100,6 +100,19 @@ public struct TocEntry: Identifiable, Equatable {
     }
 }
 
+/// A heading of a text the page was asked about rather than the one it shows:
+/// the line it starts on, counted from zero as `data-line` counts it, and its
+/// words as the outline would show them.
+public struct HeadingPlace: Equatable {
+    public let line: Int
+    public let title: String
+
+    public init(line: Int, title: String) {
+        self.line = line
+        self.title = title
+    }
+}
+
 public final class RendererView: NSView {
     private let webView: WKWebView
     private var isReady = false
@@ -211,6 +224,24 @@ public final class RendererView: NSView {
     /// page, at once: coming back from an editor is not a jump to glide.
     public func scrollTo(line: Int) {
         call("window.imark.scrollToLine", line)
+    }
+
+    /// The headings of `markdown`, parsed by this page's own pipeline without
+    /// being shown: an editor's buffer, whose headings may have moved since the
+    /// page last rendered the file. Nil when the page cannot say.
+    public func headings(in markdown: String, _ done: @escaping ([HeadingPlace]?) -> Void) {
+        guard isReady else { return done(nil) }
+        webView.callAsyncJavaScript(
+            "return window.imark.headingsOf(markdown)",
+            arguments: ["markdown": markdown], in: nil, in: .page
+        ) { result in
+            guard case .success(let value) = result, let items = value as? [[String: Any]] else { return done(nil) }
+            done(items.compactMap { item in
+                guard let line = (item["line"] as? NSNumber)?.intValue, let title = item["title"] as? String
+                else { return nil }
+                return HeadingPlace(line: line, title: title)
+            })
+        }
     }
 
     public func markMissingWikiLinks(_ targets: [String]) {

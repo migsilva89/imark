@@ -37,7 +37,8 @@ final class ContentViewController: NSViewController {
     /// Wired once by the window, for both editors — including the one that does
     /// not exist yet.
     var onEditorEdit: (() -> Void)?
-    /// The editor on screen may have scrolled.
+    /// The outline should look again at where the editor is: the editor on
+    /// screen may have scrolled, or its headings have been found again.
     var onEditorScroll: (() -> Void)?
     var onEditorSave: (() -> Void)?
 
@@ -77,7 +78,7 @@ final class ContentViewController: NSViewController {
         self.status = status
 
         sourceEditor.isHidden = true
-        sourceEditor.onEdit = { [weak self] in self?.bufferHeadings = nil; self?.onEditorEdit?() }
+        sourceEditor.onEdit = { [weak self] in self?.bufferChanged(); self?.onEditorEdit?() }
         sourceEditor.onScroll = { [weak self] in self?.reportEditorScroll(from: self?.sourceEditor) }
         sourceEditor.onSave = { [weak self] in self?.onEditorSave?() }
 
@@ -160,10 +161,35 @@ final class ContentViewController: NSViewController {
 
     // MARK: - The outline, while editing
 
-    /// The headings in the editor's buffer, found again after an edit. Only
-    /// needed while there are unsaved changes, when the outline's lines, read
-    /// from the file, may no longer be where the headings are.
-    private var bufferHeadings: [(line: Int, text: String)]?
+    /// The outline as the page last reported it. The window sets it.
+    var outline: [TocEntry] = [] {
+        didSet { if outline != oldValue { outlineMap = nil } }
+    }
+
+    /// The headings of the editor's buffer, as the page's own parser reads
+    /// them: the outline's lines come from the file as last rendered, and with
+    /// unsaved changes its headings may be somewhere else. Asked for again a
+    /// moment after an edit, never on a scroll. Nil when the page could not say.
+    private var bufferHeadings: [HeadingPlace]? {
+        didSet { outlineMap = nil }
+    }
+    /// Counts the changes to the buffer, so an answer knows which text it was for.
+    private var bufferVersion = 0
+    /// The version `bufferHeadings` was found in.
+    private var headingsVersion = -1
+    private var headingsAreCurrent: Bool { headingsVersion == bufferVersion }
+    /// One question at a time: a document of megabytes takes the page seconds
+    /// to parse, and typing would otherwise queue a parse per pause.
+    private var headingsInFlight = false
+    private var headingsWork: DispatchWorkItem?
+    /// The outline matched against `bufferHeadings`, kept until either changes.
+    private var outlineMap: OutlineMap?
+    /// A click that arrived while the headings were being found again.
+    private var pendingReveal: TocEntry?
+
+    /// Long enough to let a burst of typing pass, short enough that the outline
+    /// has caught up by the time anybody looks at it.
+    static let headingsDelay: TimeInterval = 0.25
 
     /// Only the editor on screen speaks for the window: the hidden one keeps
     /// its own place, and a scroll there is not the reader moving.
@@ -172,105 +198,88 @@ final class ContentViewController: NSViewController {
         onEditorScroll?()
     }
 
-    /// An outline click while editing: the editors have no anchors, so the
-    /// heading's line goes to the top. With unsaved changes the heading may
-    /// have moved since the file was read, and the nearest heading line with
-    /// that title wins, the file's own line standing in when there is none.
-    func revealInEditor(_ entry: TocEntry) {
-        guard let saved = entry.line else { return }
-        var line = saved
-        if editor.isDirty,
-           let moved = Self.nearest(Self.title(entry.title), to: saved, in: currentHeadings()) {
-            line = moved
+    /// The buffer is not what its headings were found in any more.
+    private func bufferChanged(now: Bool = false) {
+        bufferVersion += 1
+        scheduleHeadings(after: now ? 0 : Self.headingsDelay)
+    }
+
+    private func scheduleHeadings(after delay: TimeInterval) {
+        headingsWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.findHeadings() }
+        headingsWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    private func findHeadings() {
+        headingsWork?.cancel()
+        headingsWork = nil
+        guard !headingsInFlight, !headingsAreCurrent else { return }
+        headingsInFlight = true
+        let version = bufferVersion
+        renderer.headings(in: editor.text) { [weak self] found in
+            guard let self else { return }
+            self.headingsInFlight = false
+            // Even an answer for an older text is nearer than the file's lines.
+            self.bufferHeadings = found
+            self.headingsVersion = version
+            if !self.headingsAreCurrent {
+                // Typed into while the page was parsing: again, after a pause,
+                // or at once for a click that is waiting.
+                self.scheduleHeadings(after: self.pendingReveal == nil ? Self.headingsDelay : 0)
+            } else if let entry = self.pendingReveal {
+                self.pendingReveal = nil
+                self.reveal(entry)
+            }
+            self.reportEditorScroll(from: self.editor)
         }
+    }
+
+    private var matchedOutline: OutlineMap? {
+        if let outlineMap { return outlineMap }
+        guard let bufferHeadings else { return nil }
+        let built = OutlineMap(outline: outline, buffer: bufferHeadings)
+        outlineMap = built
+        return built
+    }
+
+    /// An outline click while editing: the editors have no anchors, so the
+    /// heading's line goes to the top, with the caret on it. Where the buffer's
+    /// headings are not known for the buffer as it is, they are found first and
+    /// the click is carried out then — a moment later, and on the right line.
+    func revealInEditor(_ entry: TocEntry) {
+        guard headingsAreCurrent else {
+            pendingReveal = entry
+            return findHeadings()
+        }
+        reveal(entry)
+    }
+
+    private func reveal(_ entry: TocEntry) {
+        guard isEditing else { return }
+        let found = matchedOutline.map { $0.line(of: entry) } ?? entry.line
+        guard let line = found else { return }
         editor.scrollTo(line: line, caret: line)
         editor.focus()
     }
 
     /// The outline entry for the line at the top of the editor: the last
-    /// heading at or above it, or the first heading above them all.
-    func activeHeading(in entries: [TocEntry]) -> String? {
+    /// heading at or above it, or the first heading above them all. Read from
+    /// the buffer's headings once they are known, the file's lines until then.
+    func activeHeading() -> String? {
+        let entries = outline
         guard let first = entries.first else { return nil }
-        let top = editor.topLine
-        var lines = entries.map(\.line)
-        // Unsaved changes: the buffer's own headings, when they still line up
-        // one for one with the outline's. Otherwise the file's lines, which are
-        // at worst a few lines out.
-        if editor.isDirty {
-            let found = currentHeadings()
-            if found.count == entries.count { lines = found.map(\.line) }
-        }
+        // A heading on the line under the top one counts as reached. A jump in
+        // the preview hands the editor the blank line above the heading, and
+        // reading lights a heading a little before it reaches the top as well.
+        let top = editor.topLine + 1
+        if let matched = matchedOutline { return matched.activeID(atOrAbove: top) ?? first.id }
         var active = first.id
-        for (entry, line) in zip(entries, lines) {
-            guard let line, line <= top else { break }
+        for entry in entries {
+            guard let line = entry.line, line <= top else { break }
             active = entry.id
         }
         return active
-    }
-
-    private func currentHeadings() -> [(line: Int, text: String)] {
-        if let bufferHeadings { return bufferHeadings }
-        let found = Self.headings(in: editor.text)
-        bufferHeadings = found
-        return found
-    }
-
-    /// Letters and digits alone: the outline has a heading as read, with its
-    /// emphasis, code marks and link targets gone.
-    static func title(_ text: String) -> String {
-        String(String.UnicodeScalarView(text.unicodeScalars.filter(CharacterSet.alphanumerics.contains)))
-    }
-
-    /// The line of the heading nearest `target` whose text carries `title`.
-    static func nearest(_ title: String, to target: Int, in headings: [(line: Int, text: String)]) -> Int? {
-        guard !title.isEmpty else { return nil }
-        return headings.filter { $0.text.contains(title) }.map(\.line)
-            .min { abs($0 - target) < abs($1 - target) }
-    }
-
-    static func headingLine(titled title: String, near target: Int, in text: String) -> Int? {
-        nearest(Self.title(title), to: target, in: headings(in: text))
-    }
-
-    /// Every ATX and setext heading, outside fenced code, with its line counted
-    /// as `data-line` counts them (`\r\n` one break) and its text reduced as
-    /// `title(_:)` reduces the outline's.
-    static func headings(in text: String) -> [(line: Int, text: String)] {
-        var lines: [Substring] = []
-        text.enumerateLines { line, _ in lines.append(Substring(line)) }
-        func isUnderline(_ line: Substring) -> Bool {
-            let body = line.trimmingCharacters(in: .whitespaces)
-            return !body.isEmpty && (body.allSatisfy { $0 == "=" } || body.allSatisfy { $0 == "-" })
-        }
-        // A link's target is not part of the heading as read.
-        let linkTarget = try! NSRegularExpression(pattern: #"\]\([^)]*\)"#)
-        var found: [(line: Int, text: String)] = []
-        var fence: Character?
-        // Front matter, as the page strips it: its closing `---` is no heading.
-        var skip = 0
-        if lines.first?.trimmingCharacters(in: .whitespaces) == "---",
-           let close = lines.dropFirst().firstIndex(where: { ["---", "..."].contains($0.trimmingCharacters(in: .whitespaces)) }) {
-            skip = close + 1
-        }
-        for (index, line) in lines.enumerated() where index >= skip {
-            let body = line.drop(while: { $0 == " " || $0 == ">" })
-            // Nothing inside a fenced block is a heading.
-            if let mark = body.first, mark == "`" || mark == "~", body.prefix(3).allSatisfy({ $0 == mark }) {
-                if fence == nil { fence = mark } else if fence == mark { fence = nil }
-                continue
-            }
-            if fence != nil { continue }
-            let hashes = body.prefix(while: { $0 == "#" }).count
-            let atx = (1...6).contains(hashes) && (body.count == hashes || body.dropFirst(hashes).first == " ")
-            let setext = !atx && !body.trimmingCharacters(in: .whitespaces).isEmpty
-                && !isUnderline(body)
-                && index + 1 < lines.count && isUnderline(lines[index + 1])
-            guard atx || setext else { continue }
-            let read = linkTarget.stringByReplacingMatches(
-                in: String(body), range: NSRange(body.startIndex..., in: body), withTemplate: "]")
-            found.append((index, title(read)))
-        }
-        return found
     }
 
     // MARK: - Which editor
@@ -302,6 +311,7 @@ final class ContentViewController: NSViewController {
             return editor.scrollTo(line: kept.top, caret: kept.caret)
         }
         editor.reload(text)
+        bufferChanged(now: true)
     }
 
     /// ⇧⌘E. The buffer moves across as it is, unsaved changes and all, and stays
@@ -348,7 +358,7 @@ final class ContentViewController: NSViewController {
     }
 
     private func place(_ text: String, saved: String) {
-        bufferHeadings = nil
+        defer { bufferChanged(now: true) }
         let refusal = prefersLive && LiveEditorView.isAvailable ? liveRefusal(text) : nil
         let live = prefersLive && LiveEditorView.isAvailable && refusal == nil
         if let refusal { note(refusal) }
@@ -383,7 +393,7 @@ final class ContentViewController: NSViewController {
         // editor: added on top, it would cover the find bar it is searched from.
         view.addSubview(live, positioned: .below, relativeTo: header)
         pin(live)
-        live.onEdit = { [weak self] in self?.bufferHeadings = nil; self?.onEditorEdit?() }
+        live.onEdit = { [weak self] in self?.bufferChanged(); self?.onEditorEdit?() }
         live.onScroll = { [weak self, weak live] in self?.reportEditorScroll(from: live) }
         live.onSave = { [weak self] in self?.onEditorSave?() }
         live.onShowFind = { [weak self] in self?.showFind() }

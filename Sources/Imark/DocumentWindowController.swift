@@ -163,17 +163,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             self?.content.renderer.revealNote(index)
         }
 
-        // While editing, the page is hidden and its anchors go nowhere: the
-        // heading's line goes to whichever editor is on screen instead.
-        sidebar.onSelectHeading = { [weak self] entry in
-            guard let self else { return }
-            if content.isEditing {
-                content.revealInEditor(entry)
-                sidebar.setActive(entry.id)
-            } else {
-                content.renderer.scrollTo(anchor: entry.id)
-            }
-        }
+        sidebar.onSelectHeading = { [weak self] entry in self?.selectHeading(entry) }
         // The page says which heading is current as it scrolls; while editing
         // the page is hidden, and the editor's top line says it instead.
         content.onEditorScroll = { [weak self] in self?.followEditor() }
@@ -325,11 +315,22 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         sidebar.update(files: markdown, current: url, recents: Array(recents))
     }
 
-    /// The outline as the page last reported it, for following the editor.
-    private var toc: [TocEntry] = []
+    /// The heading the outline has lit.
+    var activeHeadingID: String? { sidebar.activeID }
+
+    /// An outline click. While editing, the page is hidden and its anchors go
+    /// nowhere: the heading's line goes to whichever editor is on screen.
+    func selectHeading(_ entry: TocEntry) {
+        if content.isEditing {
+            content.revealInEditor(entry)
+            sidebar.setActive(entry.id)
+        } else {
+            content.renderer.scrollTo(anchor: entry.id)
+        }
+    }
 
     private func followEditor() {
-        if let id = content.activeHeading(in: toc) { sidebar.setActive(id) }
+        if let id = content.activeHeading() { sidebar.setActive(id) }
     }
 
     // MARK: - Messages
@@ -337,13 +338,14 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     private func handle(_ message: RendererMessage) {
         switch message {
         case .toc(let entries):
-            toc = entries
+            // Kept by the content pane too, for following the editor.
+            content.outline = entries
             sidebar.update(toc: entries)
             if content.isEditing { followEditor() }
 
         case .active(let id):
-            // The hidden page, re-rendered after a save, is not where the
-            // reader is while editing.
+            // The hidden page, rendered again when the file changes under an
+            // editor with nothing unsaved, is not where the reader is.
             guard !content.isEditing else { break }
             sidebar.setActive(id)
 

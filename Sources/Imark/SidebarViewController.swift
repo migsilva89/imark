@@ -28,7 +28,7 @@ final class SidebarViewController: NSViewController {
     private var files: [URL] = []
     private var recents: [URL] = []
     private var currentFile: URL?
-    private var activeID: String?
+    private(set) var activeID: String?
 
     /// Headings whose descendants are hidden.
     private var collapsed: Set<String> = []

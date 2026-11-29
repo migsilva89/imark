@@ -95,6 +95,9 @@ enum LiveEditorTest {
         try switchingStylesKeepsTheCaretLine()
         try aLargeFileIsEditedAsSource()
         try theGutterMarksTheEditedLines()
+        try thePageFindsTheBuffersHeadings()
+        try theOutlineMovesAndFollowsTheEditor(.live)
+        try theOutlineMovesAndFollowsTheEditor(.source)
         if ProcessInfo.processInfo.environment["IMARK_TIMINGS"] != nil { timesLargeDocuments() }
 
         try? FileManager.default.removeItem(at: folder)
@@ -1181,6 +1184,193 @@ enum LiveEditorTest {
         check("with the note", other.content.statusNote == note, other.content.statusNote)
         other.content.sourceEditor.load("small\n")
         finish(other)
+    }
+
+    // MARK: - The outline while editing
+
+    /// The buffer's headings as the reading page parses them.
+    static func headings(_ window: DocumentWindowController, in text: String) -> [HeadingPlace]? {
+        var found: [HeadingPlace]?
+        var done = false
+        window.content.renderer.headings(in: text) { found = $0; done = true }
+        _ = until(5) { done }
+        return found
+    }
+
+    /// Every line (from zero) that is exactly `needle`.
+    static func lines(of needle: String, in text: String) -> [Int] {
+        text.components(separatedBy: "\n").enumerated().filter { $0.element == needle }.map(\.offset)
+    }
+
+    /// The source editor's text view, typed into as a person would.
+    static func sourceTextView(_ window: DocumentWindowController) -> NSTextView? {
+        func find(_ view: NSView) -> NSTextView? {
+            if let text = view as? NSTextView, text.isEditable { return text }
+            for child in view.subviews { if let hit = find(child) { return hit } }
+            return nil
+        }
+        return find(window.content.sourceEditor)
+    }
+
+    /// Only what markdown-it calls a heading is one: not a line in a fence
+    /// (even one a shorter fence seems to close), indented code, a note block,
+    /// front matter or a list item over a rule — and a setext heading starts on
+    /// its first line. The lines are the file's, CRLF or not.
+    static func thePageFindsTheBuffersHeadings() throws {
+        print("▸ the page finds the buffer's headings as it renders them")
+        let text = [
+            "---", "title: Outline", "# a comment in the front matter", "---",
+            "# Title", "",
+            "````md", "```", "# inside a fence", "```", "````", "",
+            "    # indented code", "",
+            "<!-- imark quote=\"Title\" by=\"m\" at=\"2026-01-01T00:00Z\"", "## inside a note", "-->", "",
+            "- item", "---", "",
+            "Setext first", "and continued", "===", "",
+            "## Usage", "", "## Advanced *Usage* [link](https://example.com)", "",
+        ].joined(separator: "\n")
+        let url = fixture(text, named: "headings.md")
+        let window = open(url)
+        _ = until { window.content.outline.count == 4 }
+        let expected = [
+            HeadingPlace(line: 4, title: "Title"),
+            HeadingPlace(line: 21, title: "Setext first\nand continued"),
+            HeadingPlace(line: 25, title: "Usage"),
+            HeadingPlace(line: 27, title: "Advanced Usage link"),
+        ]
+        let found = headings(window, in: text)
+        check("the buffer's headings, and nothing else", found == expected, "\(found ?? [])")
+        check("on the lines the outline has for them", window.content.outline.map(\.line) == expected.map(\.line),
+              "\(window.content.outline.map(\.line))")
+        check("with the outline's words", window.content.outline.map { OutlineMap.key($0.title) } == expected.map { OutlineMap.key($0.title) })
+        let crlf = text.replacingOccurrences(of: "\n", with: "\r\n")
+        check("CRLF counts each break once", headings(window, in: crlf)?.map(\.line) == expected.map(\.line))
+        let toc = window.content.outline
+        spin(0.3)
+        check("asking leaves the page's own outline alone", window.content.outline == toc && headings(window, in: text) == found)
+        finish(window)
+    }
+
+    static func outlineDocument() -> String {
+        var lines = ["# Guide", ""]
+        for (index, title) in ["Usage", "Advanced Usage", "Examples", "Notes", "Examples"].enumerated() {
+            lines += ["## \(title)", ""] + (1...60).map { "Line \($0) of section \(index)." } + [""]
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// An outline click while editing puts the heading at the top of the editor
+    /// on screen, and the outline follows that editor as it scrolls — with
+    /// unsaved headings moved, a near-matching title and a new repeat above the
+    /// old ones, through a save and back into reading.
+    static func theOutlineMovesAndFollowsTheEditor(_ style: Settings.EditorStyle) throws {
+        let name = style == .live ? "live" : "source"
+        print("▸ \(name): the outline moves and follows the editor")
+        Settings.editorStyle = style
+        defer { Settings.editorStyle = .live }
+        let text = outlineDocument()
+        let url = fixture(text, named: "outline-\(name).md")
+        let window = open(url)
+        _ = until { window.content.outline.count == 6 }
+        let editor = { window.content.editor }
+        func entry(_ id: String) -> TocEntry? { window.content.outline.first { $0.id == id } }
+
+        if style == .live {
+            guard startEditing(window, expecting: text) else { return check("\(name): the page has the file", false) }
+        } else {
+            window.toggleEditMode(nil)
+            guard until(5, { editor().text == text }) else { return check("\(name): the editor has the file", false) }
+            // The preview says where it was a moment later, and moves the editor.
+            spin(0.5)
+        }
+        check("\(name): editing in the style asked for", window.content.isLiveActive == (style == .live))
+
+        guard let notes = entry("notes") else { return check("\(name): the outline has Notes", false) }
+        let notesLine = lines(of: "## Notes", in: text)[0]
+        window.selectHeading(notes)
+        check("\(name): a click puts the heading at the top of the editor, the caret on it",
+              until { editor().topLine == notesLine && editor().caretLine == notesLine },
+              "\(notesLine): \(editor().topLine), \(editor().caretLine)")
+        check("\(name): and lights it", until { window.activeHeadingID == "notes" }, window.activeHeadingID ?? "nil")
+
+        // Unsaved: a near-matching title and a new repeat typed above them all.
+        let typed = "## Usage notes\n\nNew.\n\n## Examples\n\nNew.\n\n"
+        let at = "# Guide\n\n".utf16.count
+        if style == .live {
+            edit(window, from: at, insert: typed)
+        } else {
+            guard let view = sourceTextView(window) else { return check("\(name): found the text view", false) }
+            view.insertText(typed, replacementRange: NSRange(location: at, length: 0))
+        }
+        let buffer = (text as NSString).replacingCharacters(in: NSRange(location: at, length: 0), with: typed)
+        check("\(name): the buffer has the typing, unsaved", until { editor().text == buffer } && editor().isDirty)
+
+        // At once, before the buffer's headings have been found again.
+        guard let usage = entry("usage"), let second = entry("examples-1") else {
+            return check("\(name): the outline has Usage and the second Examples", false)
+        }
+        let usageLine = lines(of: "## Usage", in: buffer)[0]
+        window.selectHeading(usage)
+        check("\(name): a moved heading is found where it went, not at a title containing it",
+              until { editor().topLine == usageLine && editor().caretLine == usageLine },
+              "\(usageLine): \(editor().topLine)")
+        check("\(name): the outline lights it", until { window.activeHeadingID == "usage" }, window.activeHeadingID ?? "nil")
+
+        let examples = lines(of: "## Examples", in: buffer)
+        window.selectHeading(second)
+        check("\(name): the second of the outline's repeats is the second of the file's, not the new one",
+              until { editor().topLine == examples[2] }, "\(examples): \(editor().topLine)")
+        check("\(name): and stays lit", until { window.activeHeadingID == "examples-1" }, window.activeHeadingID ?? "nil")
+
+        // Scrolling: the heading at or above the editor's top line.
+        let notesNow = lines(of: "## Notes", in: buffer)[0]
+        editor().scrollTo(line: notesNow + 5, caret: notesNow + 5)
+        check("\(name): scrolled into a section, the outline follows it",
+              until { window.activeHeadingID == "notes" }, window.activeHeadingID ?? "nil")
+        editor().scrollTo(line: examples[0] + 1, caret: examples[0] + 1)
+        check("\(name): under a heading the outline has not seen, the one it has above lights",
+              until { window.activeHeadingID == "guide" }, window.activeHeadingID ?? "nil")
+        let advanced = lines(of: "## Advanced Usage", in: buffer)[0]
+        editor().scrollTo(line: advanced + 3, caret: advanced + 3)
+        check("\(name): a title is not lit for one containing it",
+              until { window.activeHeadingID == "advanced-usage" }, window.activeHeadingID ?? "nil")
+
+        // A save, while editing, leaves the outline as it was: the page is not
+        // rendered again until reading, and the editor still leads.
+        editor().scrollTo(line: notesNow + 2, caret: notesNow + 2)
+        _ = until { window.activeHeadingID == "notes" }
+        window.saveDocument(nil)
+        check("\(name): saved", until { !editor().isDirty }, "\(window.content.outline.count)")
+        let afterSave = lines(of: "## Advanced Usage", in: buffer)[0]
+        editor().scrollTo(line: afterSave, caret: afterSave)
+        check("\(name): after the save the outline still follows the editor",
+              until { window.activeHeadingID == "advanced-usage" }, window.activeHeadingID ?? "nil")
+        editor().scrollTo(line: notesNow + 2, caret: notesNow + 2)
+        _ = until { window.activeHeadingID == "notes" }
+
+        // Back to reading: the page is on the editor's line, its outline is the
+        // saved file's, and clicks go to anchors again.
+        window.toggleEditMode(nil)
+        check("\(name): reading again, on the editor's line", until { previewTop(window) == notesNow + 2 },
+              "\(previewTop(window) ?? -1)")
+        check("\(name): with the saved file's outline", until { window.content.outline.count == 8 }, "\(window.content.outline.count)")
+        guard let usageAgain = window.content.outline.first(where: { $0.id == "usage" }) else {
+            return check("\(name): the outline has Usage", false)
+        }
+        let usageSaved = lines(of: "## Usage", in: buffer)[0]
+        window.selectHeading(usageAgain)
+        check("\(name): a click while reading still goes to the anchor",
+              until { abs((previewTop(window) ?? -9) - usageSaved) <= 1 }, "\(previewTop(window) ?? -1) for \(usageSaved)")
+        // Which heading the page lights while reading is not checked here: it
+        // says so after a frame, and a window off screen never gets one.
+
+        // And editing again starts from there, with the outline following.
+        window.toggleEditMode(nil)
+        check("\(name): editing again opens at the heading the page had",
+              until { editor().text == buffer && abs(editor().topLine - usageSaved) <= 1 },
+              "\(editor().topLine) for \(usageSaved)")
+        check("\(name): and the outline still has it lit", until { window.activeHeadingID == "usage" },
+              window.activeHeadingID ?? "nil")
+        finish(window)
     }
 
     static func gutterMarks(_ window: DocumentWindowController) -> [Int]? {

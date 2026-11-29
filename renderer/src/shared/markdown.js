@@ -363,5 +363,42 @@ export function createMarkdown({ resolveFile = (file) => file, isPreview = () =>
     resetSlugs() {
       slugCounts.clear()
     },
+
+    /**
+     * The headings of a document, read exactly as `renderDocument` reads it but
+     * not rendered: for an editor's buffer, which the page is not showing.
+     * Parsing is what decides what is a heading, so code, comment blocks and
+     * front matter are never one, and setext and ATX headings are both found.
+     *
+     * Leaves the page's own render alone: the ids it handed out are put back
+     * afterwards, and the line offset and task key are never touched.
+     *
+     * @returns {{ line: number, html: string }[]} each heading's first line in
+     *   the file, counted from zero as `data-line` counts it, and its contents
+     *   rendered, for the caller to read the words the outline would show.
+     */
+    headings(markdown, { prepare } = {}) {
+      const kept = new Map(slugCounts)
+      slugCounts.clear()
+      try {
+        const { body, offset } = splitFrontMatter(markdown ?? '')
+        const clean = prepare ? prepare(body, offset) : body
+        const env = {}
+        const tokens = md.parse(clean, env)
+        const found = []
+        for (let i = 0; i + 1 < tokens.length; i += 1) {
+          const token = tokens[i]
+          if (token.type !== 'heading_open' || !token.map) continue
+          found.push({
+            line: token.map[0] + offset,
+            html: md.renderer.renderInline(tokens[i + 1].children ?? [], md.options, env),
+          })
+        }
+        return found
+      } finally {
+        slugCounts.clear()
+        for (const [slug, count] of kept) slugCounts.set(slug, count)
+      }
+    },
   }
 }
