@@ -76,9 +76,9 @@ const REVISE = new Set(['revise', 'revised'])
 // ---------------------------------------------------------------- parsing
 
 /** Undo what Comments.swift escaped on the way in. `&amp;` goes last or it
- *  would turn `&amp;quot;` back into a quote character. */
+ *  would turn `&amp;quot;` or `--&amp;gt;` back into unescaped text. */
 const unescapeAttribute = (value) =>
-  value.replaceAll('&quot;', '"').replaceAll('&amp;', '&')
+  value.replaceAll('--&gt;', '-->').replaceAll('&quot;', '"').replaceAll('&amp;', '&')
 
 const unescapeBody = (value) =>
   value.replaceAll('--&gt;', '-->').replaceAll('&amp;', '&')

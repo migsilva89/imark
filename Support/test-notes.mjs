@@ -84,6 +84,25 @@ check('the formatted quote is anchored', notes[0].orphan === false)
 check('the plain quote is anchored', notes[1].orphan === false)
 check('the missing quote is an orphan', notes[2].orphan === true)
 
+// An arrow `-->` in a quoted phrase is escaped as `--&gt;` on the opening line
+// so it cannot close the HTML comment early, and must round-trip back to `-->`
+// so the anchor check still finds it.
+const arrowDoc = [
+  'A --> B and literal --&gt;.',
+  '',
+  '<!-- imark quote="A --&gt; B and literal --&amp;gt;." by="a --&gt; b" at="2026-08-09T10:00Z"',
+  'Fix this arrow.',
+  '-->',
+  '',
+].join('\n')
+const arrowNotes = parseNotes(arrowDoc)
+check('escaped --> in quote unescapes cleanly',
+  arrowNotes.length === 1 && arrowNotes[0].quote === 'A --> B and literal --&gt;.',
+  JSON.stringify(arrowNotes[0]?.quote))
+check('escaped --> in author unescapes cleanly',
+  arrowNotes[0]?.by === 'a --> b', JSON.stringify(arrowNotes[0]?.by))
+check('a quoted --> phrase stays anchored rather than orphaned', arrowNotes[0]?.orphan === false)
+
 // ------------------------------------------------------------------- fences
 
 // A document that shows the comment format used to grow a note by an author

@@ -309,11 +309,21 @@ enum Comments {
         return "<!-- imark \(attributes.joined(separator: " "))\n\(neutralize(body))\n-->"
     }
 
+    /// Attributes sit on the opening `<!-- imark …` line, so a literal `-->`
+    /// would close the comment early and spill the body into the document, and
+    /// any line break (including Unicode line/paragraph separators) would split
+    /// the opening line.
     private static func escapeAttribute(_ value: String) -> String {
         value
             .replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "-->", with: "--&gt;")
+            .replacingOccurrences(of: "\r\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
             .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\u{0085}", with: " ")
+            .replacingOccurrences(of: "\u{2028}", with: " ")
+            .replacingOccurrences(of: "\u{2029}", with: " ")
     }
 
     /// A literal `-->` inside the note would close the comment early and spill
