@@ -82,6 +82,7 @@
   "Editing — the file as text, and ⌘S writes it (⌘E)": "Edición — el archivo como texto. Usa ⌘S para guardarlo.",
   "Editor style": "Estilo del editor",
   "Enjoying Imark?": "¿Te gusta Imark?",
+  "Every comment here is already resolved. The agent will be told to revise without being told what to change.": "Todos los comentarios ya están resueltos. El agente recibirá una solicitud de revisión sin indicaciones sobre qué cambiar.",
   "Export": "Exportar",
   "Export Comments as Text…": "Exportar comentarios como texto…",
   "Failed": "Error",

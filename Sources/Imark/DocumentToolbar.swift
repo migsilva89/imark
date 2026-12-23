@@ -372,12 +372,15 @@ extension DocumentWindowController: NSToolbarDelegate {
     }
 
     @objc func sendReviewBack(_ sender: Any?) {
-        // Sending back an unannotated document tells the agent to try again and
-        // nothing about what to change, which is the one outcome nobody wants.
-        guard noteCount > 0 else {
+        // Sending back a document with nothing open in it tells the agent to try
+        // again and nothing about what to change, which is the one outcome nobody
+        // wants. Resolved notes do not count: the agent is not sent them.
+        guard openNoteCount > 0 else {
             let alert = NSAlert()
             alert.messageText = NSLocalizedString("Send it back with no notes?", comment: "")
-            alert.informativeText = NSLocalizedString("You haven't commented on anything. The agent will be told to revise without being told what to change.", comment: "")
+            alert.informativeText = noteCount > 0
+                ? NSLocalizedString("Every comment here is already resolved. The agent will be told to revise without being told what to change.", comment: "")
+                : NSLocalizedString("You haven't commented on anything. The agent will be told to revise without being told what to change.", comment: "")
             alert.addButton(withTitle: NSLocalizedString("Send Back Anyway", comment: ""))
             alert.addButton(withTitle: NSLocalizedString("Cancel", comment: ""))
             guard alert.runModal() == .alertFirstButtonReturn else { return }
