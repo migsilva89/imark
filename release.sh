@@ -115,6 +115,14 @@ if [ "${1:-}" != "--force" ]; then
 			Support/test-history.swift -o /tmp/imark-release-history/run >/dev/null 2>&1 \
 		&& /tmp/imark-release-history/run >/dev/null || die "the back and forward tests failed"
 	# In a folder of its own: it puts the renderer beside itself to serve it.
+	mkdir -p /tmp/imark-release-windows
+	swiftc -parse-as-library -I "$TEST_BIN" -I "$TEST_BIN/Modules" -F "$TEST_BIN" \
+			-Xlinker -rpath -Xlinker "$TEST_BIN" \
+			$(find Sources/Imark -name '*.swift' ! -name main.swift) \
+			$(find Sources/ImarkRender -name '*.swift') \
+			Support/test-windows.swift -o /tmp/imark-release-windows/run >/dev/null 2>&1 \
+		&& /tmp/imark-release-windows/run >/dev/null || die "the two windows tests failed"
+	# In a folder of its own: it puts the renderer beside itself to serve it.
 	mkdir -p /tmp/imark-release-tasks
 	swiftc -parse-as-library -I "$TEST_BIN" -I "$TEST_BIN/Modules" -F "$TEST_BIN" \
 			-Xlinker -rpath -Xlinker "$TEST_BIN" \

@@ -55,14 +55,15 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     /// Where the page is, as the renderer last reported it. Kept
     /// here because leaving is decided on this side, and the page cannot be
     /// asked synchronously on the way out.
-    private var scrollOffset: Double = 0
+    private(set) var scrollOffset: Double = 0
     private var here: Place { Place(url: url, offset: scrollOffset) }
 
     /// Documents past this size would lock the web view up; render a prefix and
     /// say so instead of beachballing.
     private static let sizeLimit = 5 * 1_024 * 1_024
 
-    init(url: URL) {
+    /// `offset` is how far down the page the window opens.
+    init(url: URL, at offset: Double = 0) {
         self.url = url
 
         let window = NSWindow(
@@ -179,7 +180,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         // with it — and one consistent position beats one clever one.
         content.renderer.setRail("left")
 
-        show(url, pushingHistory: false)
+        show(url, pushingHistory: false, at: offset)
 
         // Without this nothing holds focus and the arrow keys do nothing until
         // you click into the document first.
@@ -955,6 +956,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     /// no way to open another one, which reads as a broken tab bar.
     override func newWindowForTab(_ sender: Any?) {
         (NSApp.delegate as? AppDelegate)?.openDocument(sender)
+    }
+
+    @objc func openInNewWindow(_ sender: Any?) {
+        (NSApp.delegate as? AppDelegate)?.openAnotherWindow(beside: self)
     }
 
     /// Whatever is selected goes into the search field. Selecting a phrase and

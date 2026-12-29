@@ -90,6 +90,12 @@ enum Menu {
     private static func fileMenu() -> NSMenu {
         let menu = NSMenu(title: NSLocalizedString("File", comment: ""))
         menu.addItem(withTitle: NSLocalizedString("Open…", comment: ""), action: #selector(AppDelegate.openDocument(_:)), keyEquivalent: "o")
+        let another = menu.addItem(
+            withTitle: NSLocalizedString("Open in New Window", comment: ""),
+            action: #selector(DocumentWindowController.openInNewWindow(_:)),
+            keyEquivalent: "n"
+        )
+        another.keyEquivalentModifierMask = [.command, .shift]
         menu.addItem(.separator())
         menu.addItem(withTitle: NSLocalizedString("Close", comment: ""), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         menu.addItem(
