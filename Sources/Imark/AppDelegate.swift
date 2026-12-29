@@ -166,17 +166,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Opening the same file twice brings the existing window forward
         // instead of stacking duplicates (F2).
-        if let existing = controllers.first(where: { $0.url == key }) {
+        if let existing = windows(showing: key).first {
             existing.showWindow(nil)
             existing.window?.makeKeyAndOrderFront(nil)
             return
         }
 
-        let controller = DocumentWindowController(url: key)
-        controller.onClose = { [weak self] in
-            self?.controllers.removeAll { $0 === controller }
-        }
-        controllers.append(controller)
+        let controller = makeController(for: key)
         defer { StarPrompt.documentOpened(in: controller.content.view) }
 
         // Added to the group before it is shown: ordering it front first makes
@@ -199,6 +195,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         NSDocumentController.shared.noteNewRecentDocumentURL(key)
+    }
+
+    /// A second window on the document `source` is showing, for reading two
+    /// parts of it at once. The one way past the rule in `open`, and only
+    /// because it was asked for by name. Each window has its own place on the
+    /// page; both follow the file, so a save or a comment in one shows in the
+    /// other.
+    func openAnotherWindow(beside source: DocumentWindowController) {
+        let controller = makeController(for: source.url, at: source.scrollOffset)
+        guard let window = controller.window, let original = source.window else { return }
+
+        // The same size, a step down and to the right, so it is plainly a
+        // second window. A full-screen window's frame is the whole display,
+        // which is no size to give one that is not.
+        if !original.styleMask.contains(.fullScreen) {
+            window.setFrame(original.frame, display: false)
+            window.cascadeTopLeft(from: original.cascadeTopLeft(from: .zero))
+        }
+
+        // "Prefer tabs: always" would fold this into the window it came from,
+        // and two tabs cannot be looked at side by side. Only while it opens:
+        // afterwards it can be merged and dragged like any other.
+        window.tabbingMode = .disallowed
+        controller.showWindow(nil)
+        window.makeKeyAndOrderFront(nil)
+        window.tabbingMode = .automatic
+    }
+
+    /// Every window on this document, the frontmost first. The file is compared
+    /// resolved: following a link can leave a window on another spelling of it.
+    func windows(showing url: URL) -> [DocumentWindowController] {
+        func resolved(_ url: URL) -> URL { url.resolvingSymlinksInPath().standardizedFileURL }
+        let key = resolved(url)
+        let order = NSApp.orderedWindows
+        // A minimised window or a tab at the back may not be in the order; last.
+        func depth(_ controller: DocumentWindowController) -> Int {
+            controller.window.flatMap(order.firstIndex(of:)) ?? .max
+        }
+        return controllers.filter { resolved($0.url) == key }.sorted { depth($0) < depth($1) }
+    }
+
+    private func makeController(for url: URL, at offset: Double = 0) -> DocumentWindowController {
+        let controller = DocumentWindowController(url: url, at: offset)
+        controller.onClose = { [weak self, weak controller] in
+            self?.controllers.removeAll { $0 === controller }
+        }
+        controllers.append(controller)
+        return controller
     }
 
     /// Greys out the menu item once Imark already owns .md — offering to do

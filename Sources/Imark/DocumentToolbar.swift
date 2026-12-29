@@ -396,6 +396,9 @@ extension DocumentWindowController: NSToolbarDelegate {
         // Unsaved text first: it is the one thing here that cannot be got back.
         guard mayLeaveDocument() else { return false }
         guard Review.isReview(url), Review.decision(for: url) == nil else { return true }
+        // With the document still open in another window the review goes on
+        // there, and this one is only a second view of it.
+        guard windowsOnThisDocument.count < 2 else { return true }
 
         let alert = NSAlert()
         alert.messageText = NSLocalizedString("Finish this review?", comment: "")
@@ -418,15 +421,23 @@ extension DocumentWindowController: NSToolbarDelegate {
         return false
     }
 
+    private var windowsOnThisDocument: [DocumentWindowController] {
+        let open = (NSApp.delegate as? AppDelegate)?.windows(showing: url) ?? []
+        return open.isEmpty ? [self] : open
+    }
+
     private func finishReview(_ decision: Review.Decision) {
         do {
             try Review.decide(decision, notes: noteCount, for: url)
             // The button says what happened before the window goes, so the press
             // is acknowledged rather than just answered by everything vanishing.
             // The state is kept on disk too: reopening the file later shows it.
-            buildToolbar()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                self?.window?.performClose(nil)
+            // Every window on the document goes: one left behind would still be
+            // offering to answer a review that has had its answer.
+            let answered = windowsOnThisDocument
+            for controller in answered { controller.buildToolbar() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                for controller in answered { controller.window?.performClose(nil) }
             }
         } catch {
             let alert = NSAlert(error: error)
