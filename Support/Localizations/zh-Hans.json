@@ -82,6 +82,7 @@
   "Editing — the file as text, and ⌘S writes it (⌘E)": "编辑 — 编辑文本，按 ⌘S 保存 (⌘E)",
   "Editor style": "编辑器样式",
   "Enjoying Imark?": "喜欢 Imark 吗？",
+  "Every comment here is already resolved. The agent will be told to revise without being told what to change.": "这里的评论都已解决。助手将收到修改要求，但不会知道需要修改什么。",
   "Export": "导出",
   "Export Comments as Text…": "将评论导出为文本…",
   "Failed": "复制失败",

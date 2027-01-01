@@ -30,6 +30,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     private let commentsList = CommentsList()
     private var notes: [NoteSummary] = []
     private(set) var noteCount = 0
+    /// The notes still asking for something, which are the ones a review sends:
+    /// the plugin leaves resolved notes out of what it hands the agent.
+    var openNoteCount: Int { notes.filter { !$0.resolved }.count }
     /// Set while the composer is open for a note about the document rather than
     /// about anything in it. There is no selection behind such a note, so the
     /// save path has nothing else to tell them apart by.
