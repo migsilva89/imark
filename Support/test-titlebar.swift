@@ -94,8 +94,21 @@ enum TitlebarTest {
         for count in [1, 2] {
             NSApp.postEvent(event(.leftMouseUp, count), atStart: false)
             window.sendEvent(event(.leftMouseDown, count))
-            while let queued = NSApp.nextEvent(matching: .any, until: nil, inMode: .default, dequeue: true) {
+            // A posted event is not always there to be read straight away. Moving
+            // on without the mouse-up would lose the double-click.
+            var released = false
+            let deadline = Date().addingTimeInterval(2)
+            while let queued = NSApp.nextEvent(
+                matching: .any, until: released ? nil : deadline, inMode: .default, dequeue: true
+            ) {
                 window.sendEvent(queued)
+                if queued.type == .leftMouseUp, queued.windowNumber == window.windowNumber,
+                   queued.clickCount == count {
+                    released = true
+                }
+            }
+            if !released {
+                check("the mouse-up of click \(count) arrives", false, "not within 2 seconds")
             }
         }
         spin(1.0)
