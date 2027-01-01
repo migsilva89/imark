@@ -68,6 +68,9 @@ public struct NoteSummary {
     public let text: String
     /// The quoted words are gone from the document; the note has no exact place.
     public let orphan: Bool
+    /// Marked `resolved=` in the file: a record of what was asked, which a review
+    /// no longer hands back.
+    public let resolved: Bool
 }
 
 /// Edit or delete, asked for from a note's own card.
@@ -495,7 +498,8 @@ public final class RendererView: NSView {
                             author: item["by"] as? String ?? "",
                             when: item["when"] as? String ?? "",
                             text: item["text"] as? String ?? "",
-                            orphan: item["orphan"] as? Bool ?? false
+                            orphan: item["orphan"] as? Bool ?? false,
+                            resolved: item["resolved"] as? Bool ?? false
                         )
                     },
                     reviewing: body["reviewing"] as? Bool ?? false

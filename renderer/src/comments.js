@@ -322,6 +322,7 @@ export function attachComments(root, comments) {
         when: formatDate(note.at),
         text: note.text,
         orphan: false,
+        resolved: Boolean(note.resolved),
         scope: 'file',
       })
     }
@@ -405,6 +406,7 @@ export function attachComments(root, comments) {
       when: formatDate(note.at),
       text: note.text,
       orphan: lost,
+      resolved: Boolean(note.resolved),
     })
   }
 
