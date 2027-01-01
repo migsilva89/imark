@@ -45,6 +45,7 @@ https://github.com/user-attachments/assets/e4f23bf3-06c9-4151-9f9a-601e3c86451a
 - **Find with a counter** — `⌘F` highlights every hit and tells you which one you are on
 - **Tabs** — several documents in one window, with everything macOS gives a tabbed app: `⌘⇧[` and `⌘⇧]`, drag a tab out, Merge All Windows
 - **One document, two windows** — `⇧⌘N` opens the document again beside itself, so you can read two parts of it at once. A save or a comment in one shows in the other
+- **Back where you were** — with *Close windows when quitting an application* turned off in System Settings → Desktop & Dock, the documents open when you quit are open again at the next launch
 - **Offline where it counts** — documents render with every request blocked by a content security policy, KaTeX fonts embedded, remote images refused on purpose
 
 ## Screenshots

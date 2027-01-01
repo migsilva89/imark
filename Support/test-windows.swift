@@ -1,4 +1,5 @@
-// Tests for two windows on one document, through the real app delegate.
+// Tests for two windows on one document, the recent files and reopening windows,
+// through the real app delegate.
 //
 //   TEST_BIN="$(swift build --show-bin-path)"
 //   mkdir -p /tmp/imark-test-windows
@@ -187,6 +188,51 @@ enum WindowsTest {
         check("the answer is recorded", Review.decision(for: file) == .approve)
         check("and closes every window on it", delegate.windows(showing: file).isEmpty,
               "\(delegate.windows(showing: file).count)")
+
+        // What AppKit does across a quit, without the quit: the window writes its
+        // state, and the delegate is asked for a window back from it.
+        print("▸ reopening at the next launch")
+        func state(of controller: DocumentWindowController) throws -> Data {
+            let coder = NSKeyedArchiver(requiringSecureCoding: true)
+            controller.window.map { controller.window($0, willEncodeRestorableState: coder) }
+            return coder.encodedData
+        }
+        func reopen(_ state: Data) throws -> DocumentWindowController? {
+            var window: NSWindow?
+            AppDelegate.restoreWindow(
+                withIdentifier: NSUserInterfaceItemIdentifier("ImarkDocument"),
+                state: try NSKeyedUnarchiver(forReadingFrom: state)
+            ) { restored, _ in window = restored }
+            return window?.windowController as? DocumentWindowController
+        }
+        let kept = folder.appendingPathComponent("kept.md").resolvingSymlinksInPath().standardizedFileURL
+        try "# Kept\n".write(to: kept, atomically: true, encoding: .utf8)
+        delegate.open(kept)
+        let keptWindow = delegate.windows(showing: kept)[0]
+        check("a document window can be reopened", keptWindow.window?.isRestorable == true)
+        check("and says who reopens it", keptWindow.window?.restorationClass === AppDelegate.self)
+        let saved = try state(of: keptWindow)
+        keptWindow.show(plan, pushingHistory: true)
+        check("not while it shows a document made only for a review", keptWindow.window?.isRestorable == false)
+        keptWindow.show(kept, pushingHistory: true)
+        check("and again once it does not", keptWindow.window?.isRestorable == true)
+        keptWindow.window?.close()
+
+        check("the document comes back", try reopen(saved)?.url == kept)
+        check("so does a second window on it", try reopen(saved) != nil && delegate.windows(showing: kept).count == 2)
+        delegate.open(kept)
+        check("and opening it then adds no other", delegate.windows(showing: kept).count == 2)
+        for controller in delegate.windows(showing: kept) { controller.window?.close() }
+
+        let moved = folder.appendingPathComponent("moved.md")
+        try FileManager.default.moveItem(at: kept, to: moved)
+        let followed = try reopen(saved)
+        check("a file that moved is followed", followed?.url.lastPathComponent == "moved.md", "\(String(describing: followed?.url))")
+        followed?.window?.close()
+        try FileManager.default.moveItem(at: moved, to: folder.appendingPathComponent(".Trash/moved.md"))
+        check("one in the Trash stays closed", try reopen(saved) == nil)
+        try FileManager.default.removeItem(at: folder.appendingPathComponent(".Trash/moved.md"))
+        check("and so does one that is gone", try reopen(saved) == nil)
 
         try? FileManager.default.removeItem(at: folder)
         print(failures == 0 ? "\nall good" : "\n\(failures) failing")

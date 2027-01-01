@@ -87,6 +87,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         // macOS groups by class name, which happens to work here and would stop
         // working the moment a second kind of window wanted tabs.
         window.tabbingIdentifier = "ImarkDocument"
+        // macOS reopens it at the next launch, when its own setting says to.
+        window.identifier = NSUserInterfaceItemIdentifier("ImarkDocument")
+        window.restorationClass = AppDelegate.self
 
         super.init(window: window)
 
@@ -216,6 +219,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         scrollOffset = offset
         window?.title = target.lastPathComponent
         window?.representedURL = target
+        window?.isRestorable = !Review.isTemporary(target)
+        window?.invalidateRestorableState()
         content.setStatus(path: target)
         // One document's folded sections should not carry over to the next.
         sidebar.resetOutlineState()
@@ -1160,6 +1165,32 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         guard let window, !window.occlusionState.contains(.visible) else { return }
         selectionPopover.dismiss()
         commentsList.dismiss()
+    }
+
+    // MARK: - Reopening at the next launch
+
+    private static let documentKey = "ImarkDocumentBookmark"
+
+    /// AppKit keeps the frame, the tabs and the order of the windows; which
+    /// document was in each is ours to say. A bookmark rather than a path, so a
+    /// file that was moved in the meantime is still found.
+    func window(_ window: NSWindow, willEncodeRestorableState state: NSCoder) {
+        guard let bookmark = try? url.bookmarkData() else { return }
+        state.encode(bookmark as NSData, forKey: Self.documentKey)
+    }
+
+    /// Nil when the document is gone, and the window then stays closed.
+    static func document(in state: NSCoder) -> URL? {
+        var stale = false
+        guard let bookmark = state.decodeObject(of: NSData.self, forKey: documentKey),
+              let url = try? URL(
+                  resolvingBookmarkData: bookmark as Data,
+                  options: [.withoutUI, .withoutMounting],
+                  bookmarkDataIsStale: &stale
+              ),
+              RecentDocuments.canComeBack(url)
+        else { return nil }
+        return url.resolvingSymlinksInPath().standardizedFileURL
     }
 
     func windowWillClose(_ notification: Notification) {
