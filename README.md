@@ -44,6 +44,7 @@ https://github.com/user-attachments/assets/e4f23bf3-06c9-4151-9f9a-601e3c86451a
 - **Actions on a selection** — comment on it, translate it on device, or search the web for it in your default browser
 - **Find with a counter** — `⌘F` highlights every hit and tells you which one you are on
 - **Tabs** — several documents in one window, with everything macOS gives a tabbed app: `⌘⇧[` and `⌘⇧]`, drag a tab out, Merge All Windows
+- **One document, two windows** — `⇧⌘N` opens the document again beside itself, so you can read two parts of it at once. A save or a comment in one shows in the other
 - **Offline where it counts** — documents render with every request blocked by a content security policy, KaTeX fonts embedded, remote images refused on purpose
 
 ## Screenshots
@@ -300,6 +301,7 @@ and tells you the rest were left alone.
 | `⌘E` | Reading or editing | `⌘S` | Save the file |
 | `⌘X` / `⌘C` / `⌘V` | Cut, copy, paste | `⇧⌘Z` | Redo your typing |
 | `⌘/` | This table, in the app | `⇧⌘E` | Live Preview or source, while editing |
+| `⇧⌘N` | Open this document in a new window | | |
 
 `⌘/` opens the same list inside the app, built by reading the menu bar rather
 than from a copy of this table — which is also how it stays right on keyboards

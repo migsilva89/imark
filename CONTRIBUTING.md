@@ -37,6 +37,12 @@ swiftc -parse-as-library -I "$TEST_BIN" -I "$TEST_BIN/Modules" -F "$TEST_BIN" \
   $(find Sources/Imark -name '*.swift' ! -name main.swift) \
   $(find Sources/ImarkRender -name '*.swift') \
   Support/test-tasks.swift -o /tmp/imark-test-tasks/run && /tmp/imark-test-tasks/run
+mkdir -p /tmp/imark-test-windows
+swiftc -parse-as-library -I "$TEST_BIN" -I "$TEST_BIN/Modules" -F "$TEST_BIN" \
+  -Xlinker -rpath -Xlinker "$TEST_BIN" \
+  $(find Sources/Imark -name '*.swift' ! -name main.swift) \
+  $(find Sources/ImarkRender -name '*.swift') \
+  Support/test-windows.swift -o /tmp/imark-test-windows/run && /tmp/imark-test-windows/run
 mkdir -p /tmp/imark-test-send-back
 swiftc -parse-as-library -I "$TEST_BIN" -I "$TEST_BIN/Modules" -F "$TEST_BIN" \
   -Xlinker -rpath -Xlinker "$TEST_BIN" \
