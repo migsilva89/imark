@@ -141,7 +141,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { true }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        Settings.quitsWithLastWindow
+    }
 
     /// ⌘Q does not go through `windowShouldClose`, so without this a window with
     /// unsaved text in the editor was thrown away silently — the one path out of
