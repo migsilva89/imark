@@ -1,4 +1,4 @@
-// Escape in the Settings window.
+// Escape in the Settings window, and the switch for quitting with the last window.
 //
 //   swift build && TEST_BIN="$(swift build --show-bin-path)"
 //   swiftc -parse-as-library -I "$TEST_BIN" -I "$TEST_BIN/Modules" -F "$TEST_BIN" \
@@ -49,11 +49,17 @@ enum SettingsTest {
         return view.subviews.lazy.compactMap(nameField).first
     }
 
+    static func button(titled title: String, in view: NSView) -> NSButton? {
+        if let button = view as? NSButton, button.title == title { return button }
+        return view.subviews.lazy.compactMap { button(titled: title, in: $0) }.first
+    }
+
     static func main() {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
         let defaults = UserDefaults.standard
         defaults.removeObject(forKey: "authorName")
+        defaults.removeObject(forKey: "quitsWithLastWindow")
 
         let controller = PreferencesWindowController.shared
         guard let window = controller.window else {
@@ -85,6 +91,18 @@ enum SettingsTest {
               "stored \(defaults.string(forKey: "authorName") ?? "nothing")")
 
         defaults.removeObject(forKey: "authorName")
+
+        print("▸ closing the last window")
+        let delegate = AppDelegate()
+        check("quits unless told otherwise", delegate.applicationShouldTerminateAfterLastWindowClosed(app))
+        let quits = button(titled: "Quit Imark when the last window closes", in: window.contentView!)
+        check("the switch starts on", quits?.state == .on)
+        quits?.performClick(nil)
+        check("switched off, Imark stays", !delegate.applicationShouldTerminateAfterLastWindowClosed(app))
+        quits?.performClick(nil)
+        check("and back on, it quits again", delegate.applicationShouldTerminateAfterLastWindowClosed(app))
+        defaults.removeObject(forKey: "quitsWithLastWindow")
+
         print(failures == 0 ? "\nall good" : "\n\(failures) failing")
         exit(failures == 0 ? 0 : 1)
     }

@@ -27,6 +27,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
     /// done.
     private let isDefault = NSStackView()
     private let menuBar = NSButton()
+    private let lastWindow = NSButton()
     private let updates = NSButton()
     private let shortcuts = NSButton()
 
@@ -208,6 +209,11 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         menuBar.target = self
         menuBar.action = #selector(menuBarChanged)
 
+        lastWindow.title = NSLocalizedString("Quit Imark when the last window closes", comment: "")
+        lastWindow.setButtonType(.switch)
+        lastWindow.target = self
+        lastWindow.action = #selector(lastWindowChanged)
+
         updates.title = NSLocalizedString("Check for updates automatically", comment: "")
         updates.setButtonType(.switch)
         updates.target = self
@@ -225,6 +231,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
             (NSLocalizedString("Open in", comment: ""), editor),
             (NSLocalizedString("Markdown files", comment: ""), markdown),
             (NSLocalizedString("Menu bar", comment: ""), menuBar),
+            (NSLocalizedString("Windows", comment: ""), lastWindow),
             (NSLocalizedString("Updates", comment: ""), updates),
             (NSLocalizedString("Reference", comment: ""), shortcuts),
         ]
@@ -293,6 +300,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
             editor.selectItem(at: index)
         }
         menuBar.state = Settings.showInMenuBar ? .on : .off
+        lastWindow.state = Settings.quitsWithLastWindow ? .on : .off
         updates.state = Updates.automaticallyChecksForUpdates ? .on : .off
         // One or the other, never a dead button: there is either something to
         // press or a fact to state.
@@ -358,6 +366,10 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
     @objc private func menuBarChanged() {
         Settings.showInMenuBar = menuBar.state == .on
         MenuBarItem.shared.sync()
+    }
+
+    @objc private func lastWindowChanged() {
+        Settings.quitsWithLastWindow = lastWindow.state == .on
     }
 
     @objc private func updatesChanged() {

@@ -141,7 +141,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { true }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        Settings.quitsWithLastWindow
+    }
 
     /// ⌘Q does not go through `windowShouldClose`, so without this a window with
     /// unsaved text in the editor was thrown away silently — the one path out of
@@ -155,6 +157,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // MARK: - Windows
+
+    func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
 
     /// `host` asks for the document to land as a tab beside that window rather
     /// than wherever the window server would have put it. Said outright instead
@@ -194,7 +198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 cascadePoint = window.cascadeTopLeft(from: cascadePoint)
             }
         }
-        NSDocumentController.shared.noteNewRecentDocumentURL(key)
+        if !Review.isTemporary(key) { NSDocumentController.shared.noteNewRecentDocumentURL(key) }
     }
 
     /// A second window on the document `source` is showing, for reading two
@@ -330,5 +334,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.allowedContentTypes = MarkdownType.contentTypes
         guard panel.runModal() == .OK else { return }
         for url in panel.urls { open(url) }
+    }
+}
+
+/// The windows that were open at the last quit. AppKit decides whether to ask,
+/// from "Close windows when quitting an application" in System Settings, and
+/// puts each window back where it was.
+extension AppDelegate: NSWindowRestoration {
+    static func restoreWindow(
+        withIdentifier identifier: NSUserInterfaceItemIdentifier,
+        state: NSCoder,
+        completionHandler: @escaping (NSWindow?, Error?) -> Void
+    ) {
+        // Not through `open`, which would fold two windows on one document into
+        // one and count the document as opened again.
+        let url = DocumentWindowController.document(in: state)
+        let delegate = NSApp.delegate as? AppDelegate
+        completionHandler(url.flatMap { delegate?.makeController(for: $0).window }, nil)
     }
 }

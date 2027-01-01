@@ -216,6 +216,13 @@ enum Settings {
         set { store.set(newValue, forKey: "showInMenuBar"); announce() }
     }
 
+    /// On by default, as it has always been. Off leaves Imark in the Dock with
+    /// nothing open, the way most Mac apps stay.
+    static var quitsWithLastWindow: Bool {
+        get { store.object(forKey: "quitsWithLastWindow") as? Bool ?? true }
+        set { store.set(newValue, forKey: "quitsWithLastWindow"); announce() }
+    }
+
     static var searchEngine: SearchEngine {
         get { SearchEngine(rawValue: store.string(forKey: "searchEngine") ?? "") ?? .google }
         set { store.set(newValue.rawValue, forKey: "searchEngine"); announce() }
