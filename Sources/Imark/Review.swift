@@ -28,6 +28,14 @@ enum Review {
             .appendingPathComponent(".imark/pending")
     }
 
+    /// Whether this document exists only to be reviewed — a plan that arrived on
+    /// stdin, say. Those live beside the requests and are deleted with them, so
+    /// nothing should offer to open one again later.
+    static func isTemporary(_ url: URL) -> Bool {
+        url.deletingLastPathComponent().resolvingSymlinksInPath().path
+            == pendingDir.resolvingSymlinksInPath().path
+    }
+
     /// The request an agent registered for this document, if one is waiting.
     /// Matched on the file's resolved path: the request names the file, and a
     /// symlink must not make one document two.

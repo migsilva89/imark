@@ -194,7 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 cascadePoint = window.cascadeTopLeft(from: cascadePoint)
             }
         }
-        NSDocumentController.shared.noteNewRecentDocumentURL(key)
+        if !Review.isTemporary(key) { NSDocumentController.shared.noteNewRecentDocumentURL(key) }
     }
 
     /// A second window on the document `source` is showing, for reading two

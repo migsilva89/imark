@@ -46,6 +46,15 @@ enum WindowsTest {
         (evaluate("window.scrollY", in: controller) as? Double) ?? -1
     }
 
+    /// A file that exists, in a folder named as the Trash is. Never the real one.
+    static func trashed(in folder: URL) throws -> URL {
+        let trash = folder.appendingPathComponent(".Trash")
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+        let file = trash.appendingPathComponent("C.md")
+        try "# C\n".write(to: file, atomically: true, encoding: .utf8)
+        return file
+    }
+
     static func main() throws {
         let folder = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("imark-windows-\(UUID().uuidString)")
@@ -77,6 +86,27 @@ enum WindowsTest {
         check("opening a file twice still brings its window forward",
               delegate.windows(showing: file).count == 1)
 
+        print("▸ recent files")
+        func recent(_ url: URL) -> Bool { RecentDocuments.urls.contains(url) }
+        check("an opened document is a recent file", recent(file), "\(RecentDocuments.urls)")
+        let plan = pending.appendingPathComponent("0123456789ab.md").resolvingSymlinksInPath()
+        try "---\nimark: review\n---\n\n# Plan\n".write(to: plan, atomically: true, encoding: .utf8)
+        delegate.open(plan)
+        spin(0.5)
+        check("a document made only for a review is not",
+              !NSDocumentController.shared.recentDocumentURLs.contains { $0.lastPathComponent == plan.lastPathComponent })
+        NSDocumentController.shared.noteNewRecentDocumentURL(plan)
+        check("nor is one an earlier version remembered", !recent(plan))
+        delegate.windows(showing: plan).first?.window?.close()
+        let doomed = folder.appendingPathComponent("B.md").resolvingSymlinksInPath().standardizedFileURL
+        try "# B\n".write(to: doomed, atomically: true, encoding: .utf8)
+        NSDocumentController.shared.noteNewRecentDocumentURL(doomed)
+        check("a file is offered while it exists", recent(doomed))
+        try FileManager.default.removeItem(at: doomed)
+        check("and not once it is deleted", !recent(doomed))
+        check("nor from the Trash", !RecentDocuments.canComeBack(try trashed(in: folder)))
+
+        print("▸ a second window")
         let first = delegate.windows(showing: file)[0]
         _ = evaluate("window.scrollTo(0, 700)", in: first)
         spin(0.5)
