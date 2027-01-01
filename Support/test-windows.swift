@@ -106,6 +106,34 @@ enum WindowsTest {
         check("and not once it is deleted", !recent(doomed))
         check("nor from the Trash", !RecentDocuments.canComeBack(try trashed(in: folder)))
 
+        print("▸ File ▸ Open Recent")
+        Menu.install()
+        func openRecent() -> NSMenu? {
+            let menu = app.mainMenu?.items.compactMap(\.submenu).flatMap(\.items)
+                .first { $0.title == "Open Recent" }?.submenu
+            // What AppKit does as the menu opens.
+            menu.map { $0.delegate?.menuNeedsUpdate?($0) }
+            menu?.update()
+            return menu
+        }
+        let listed = openRecent()?.items.first { $0.representedObject as? URL == file }
+        check("it lists the recent files", listed?.title == "A.md", "\(openRecent()?.items.map(\.title) ?? [])")
+        let twin = folder.appendingPathComponent("twin/A.md").resolvingSymlinksInPath().standardizedFileURL
+        try FileManager.default.createDirectory(at: twin.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "# Twin\n".write(to: twin, atomically: true, encoding: .utf8)
+        NSDocumentController.shared.noteNewRecentDocumentURL(twin)
+        let twinItem = openRecent()?.items.first { $0.representedObject as? URL == twin }
+        check("two files of one name say their folders", twinItem?.title == "A.md — twin", twinItem?.title ?? "missing")
+        if let twinItem, let action = twinItem.action { app.sendAction(action, to: twinItem.target, from: twinItem) }
+        spin(0.5)
+        check("choosing one opens it", delegate.windows(showing: twin).count == 1)
+        delegate.windows(showing: twin).first?.window?.close()
+        let clear = openRecent()?.items.last
+        check("it can be cleared", clear?.title == "Clear Menu" && clear?.isEnabled == true)
+        if let clear, let action = clear.action { app.sendAction(action, to: clear.target, from: clear) }
+        check("and is then empty", openRecent()?.items.count == 1 && openRecent()?.items.last?.isEnabled == false,
+              "\(openRecent()?.items.map(\.title) ?? [])")
+
         print("▸ a second window")
         let first = delegate.windows(showing: file)[0]
         _ = evaluate("window.scrollTo(0, 700)", in: first)

@@ -39,7 +39,7 @@ https://github.com/user-attachments/assets/e4f23bf3-06c9-4151-9f9a-601e3c86451a
 - **Foldable outline** — headings in the sidebar, with sections you can collapse; past twenty entries it opens folded, so a changelog is one row per version
 - **Outline rail** — a tick per heading down the edge of every document, tapering around the pointer, with a card that names the section before you commit to going there
 - **Wiki-links** — `[[note]]` resolves against the folder and opens in the same window, with back and forward history
-- **The folder and the recents** — every `.md` beside the open document, plus the last five you opened from anywhere else
+- **The folder and the recents** — every `.md` beside the open document, plus the last five you opened from anywhere else. *File → Open Recent* has them with no document open
 - **Everything GitHub-flavoured** — tables, task lists, footnotes, front matter as a header card you can put away from the View menu, syntax highlighting, Mermaid diagrams, KaTeX maths
 - **Actions on a selection** — comment on it, translate it on device, or search the web for it in your default browser
 - **Find with a counter** — `⌘F` highlights every hit and tells you which one you are on
