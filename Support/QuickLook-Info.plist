@@ -47,6 +47,7 @@
 			<key>QLSupportedContentTypes</key>
 			<array>
 				<string>net.daringfireball.markdown</string>
+				<string>com.unknown.md</string>
 				<string>pt.miguelsilva.imark.mdx</string>
 				<string>pt.miguelsilva.imark.qmd</string>
 			</array>
