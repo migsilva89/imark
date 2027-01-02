@@ -16,27 +16,55 @@ enum MarkdownType {
         extensions.contains(url.pathExtension.lowercased())
     }
 
-    /// Whether the system already opens markdown with us. Asked of Launch
+    /// The type macOS gives `.md` files on this Mac, which decides the app a
+    /// double-click opens. Normally Markdown's own, but another app can declare
+    /// one for the same extension (TeXShop brings `com.unknown.md`) and macOS
+    /// picks which of them counts.
+    private static var mdType: UTType? { UTType(filenameExtension: "md") }
+
+    /// Whether the system already opens `.md` files with us. Asked of Launch
     /// Services every time rather than remembered — the user can change the
     /// handler in the Finder behind our back.
     static var imarkIsDefault: Bool {
-        guard let markdown = UTType("net.daringfireball.markdown"),
-              let handler = NSWorkspace.shared.urlForApplication(toOpen: markdown)
-        else { return false }
-        return handler.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL
+        isDefault(Bundle.main.bundleURL, mdType: mdType) {
+            NSWorkspace.shared.urlForApplication(toOpen: $0)
+        }
     }
 
     /// Registers Imark as the handler for markdown, so the user does not have
     /// to walk through Get Info → Open with → Change All.
     static func makeImarkDefault(completion: @escaping (Bool) -> Void) {
-        guard let markdown = UTType("net.daringfireball.markdown") else {
-            return completion(false)
-        }
-        NSWorkspace.shared.setDefaultApplication(
-            at: Bundle.main.bundleURL,
-            toOpen: markdown
-        ) { error in
-            DispatchQueue.main.async { completion(error == nil) }
+        makeDefault(mdType: mdType, set: { type, done in
+            NSWorkspace.shared.setDefaultApplication(
+                at: Bundle.main.bundleURL,
+                toOpen: type
+            ) { error in
+                DispatchQueue.main.async { done(error == nil) }
+            }
+        }, completion: completion)
+    }
+
+    /// The two above without Launch Services in them, so the tests can play a
+    /// Mac with another type for `.md` and never touch the real default.
+    static func isDefault(_ app: URL, mdType: UTType?, handler: (UTType) -> URL?) -> Bool {
+        guard let mdType, let handler = handler(mdType) else { return false }
+        return handler.standardizedFileURL == app.standardizedFileURL
+    }
+
+    /// The type `.md` really has goes first, and its answer is the one reported.
+    /// Markdown's own follows when it is a different one, because `.markdown`
+    /// files still carry it.
+    static func makeDefault(
+        mdType: UTType?,
+        set: @escaping (UTType, @escaping (Bool) -> Void) -> Void,
+        completion: @escaping (Bool) -> Void
+    ) {
+        guard let mdType else { return completion(false) }
+        set(mdType) { ok in
+            guard ok, let markdown = UTType("net.daringfireball.markdown"), markdown != mdType else {
+                return completion(ok)
+            }
+            set(markdown) { _ in completion(true) }
         }
     }
 }

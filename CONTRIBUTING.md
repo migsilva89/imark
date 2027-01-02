@@ -91,6 +91,8 @@ swiftc -parse-as-library $(find Sources/ImarkRender -name '*.swift') \
 swiftc -parse-as-library Sources/Imark/LinkRouter.swift Sources/Imark/MarkdownType.swift \
   Sources/ImarkRender/SchemeHandler.swift Support/test-links.swift \
   -o /tmp/imark-test-links && /tmp/imark-test-links
+swiftc -parse-as-library Sources/Imark/MarkdownType.swift Support/test-default-app.swift \
+  -o /tmp/imark-test-default-app && /tmp/imark-test-default-app
 Support/test-setup.sh
 Support/test-cli.sh
 Support/test-update.sh
