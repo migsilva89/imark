@@ -78,6 +78,9 @@ if [ "${1:-}" != "--force" ]; then
 		Sources/ImarkRender/SchemeHandler.swift Support/test-links.swift \
 		-o /tmp/imark-release-links >/dev/null 2>&1 \
 		&& /tmp/imark-release-links >/dev/null || die "the link and resource tests failed"
+	swiftc -parse-as-library Sources/Imark/MarkdownType.swift Support/test-default-app.swift \
+		-o /tmp/imark-release-default-app >/dev/null 2>&1 \
+		&& /tmp/imark-release-default-app >/dev/null || die "the default app tests failed"
 	node Support/test-export.mjs >/dev/null 2>&1 || die "the export test failed"
 	node Support/test-notes.mjs >/dev/null 2>&1 || die "the note anchoring tests failed"
 	node Support/test-invocation.mjs >/dev/null 2>&1 || die "the plugin invocation tests failed"

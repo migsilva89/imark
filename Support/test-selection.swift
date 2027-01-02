@@ -218,7 +218,9 @@ enum SelectionTest {
             board.setString("left over", forType: .string)
             let before = board.changeCount
             result.handled = window.firstResponder?.tryToPerform(#selector(NSText.copy(_:)), with: nil) ?? false
-            waitFor(3) { board.changeCount != before }
+            // WebKit says what it is about to write, which moves the count, and
+            // sends the words a moment later. The count alone is too early.
+            waitFor(3) { board.changeCount != before && board.string(forType: .string)?.isEmpty == false }
             result.copied = board.string(forType: .string) ?? ""
         }
         return result
